@@ -1,13 +1,13 @@
 {
- "versione": "0.1.18",
- "note": "Template: tornando alla Home non restano più in cima i blocchi della pagina di prima (l'Hero non scende più); tolti i paragrafi ripetuti in 67 pagine.",
- "file": "versioni/0.1.18.json",
+ "versione": "0.1.19",
+ "note": "Impostazioni (l'ingranaggio in alto): versione del programma, «Cerca aggiornamenti» e la cartella dei siti. Tolti la campanella e il cerchio con le iniziali.",
+ "file": "versioni/0.1.19.json",
  "pezzi": [
-  "pezzi/0.1.18/domus-astra-windows-0.1.18.zip.part00",
-  "pezzi/0.1.18/domus-astra-windows-0.1.18.zip.part01",
-  "pezzi/0.1.18/domus-astra-windows-0.1.18.zip.part02",
-  "pezzi/0.1.18/domus-astra-windows-0.1.18.zip.part03"
+  "pezzi/0.1.19/domus-astra-windows-0.1.19.zip.part00",
+  "pezzi/0.1.19/domus-astra-windows-0.1.19.zip.part01",
+  "pezzi/0.1.19/domus-astra-windows-0.1.19.zip.part02",
+  "pezzi/0.1.19/domus-astra-windows-0.1.19.zip.part03"
  ],
- "impronta": "3cdafb50922e0289aa34420dbd05c52068f02b80150eab35a365bf9993823cf8",
- "peso": 184264087
+ "impronta": "e6a953c801c6b122e5f6e7851f1f99eb180bb456282204e6c8c70f03cc5ada4a",
+ "peso": 184264947
 }
