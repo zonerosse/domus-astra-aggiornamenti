@@ -1,12 +1,12 @@
 {
- "versione": "0.1.13",
+ "versione": "0.1.15",
  "note": "Prova dell'aggiornamento automatico.",
  "pezzi": [
-  "pezzi/0.1.13/domus-astra-windows-0.1.13.zip.part00",
-  "pezzi/0.1.13/domus-astra-windows-0.1.13.zip.part01",
-  "pezzi/0.1.13/domus-astra-windows-0.1.13.zip.part02",
-  "pezzi/0.1.13/domus-astra-windows-0.1.13.zip.part03"
+  "pezzi/0.1.15/domus-astra-windows-0.1.15.zip.part00",
+  "pezzi/0.1.15/domus-astra-windows-0.1.15.zip.part01",
+  "pezzi/0.1.15/domus-astra-windows-0.1.15.zip.part02",
+  "pezzi/0.1.15/domus-astra-windows-0.1.15.zip.part03"
  ],
- "impronta": "defcadd05c9fd10b3a8ca2a83b2ce5eba148e031d93c4bc5d53112ff97ac0b35",
- "peso": 177981946
+ "impronta": "93507cb67fde65a607b22936818aa1e68ad11aaa800f345f40d1328451788bb7",
+ "peso": 177982152
 }
