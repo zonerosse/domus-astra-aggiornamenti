@@ -1,13 +1,13 @@
 {
- "versione": "0.1.17",
- "note": "Gli aggiornamenti ora scaricano solo i file cambiati: pochi megabyte invece di 180.",
- "file": "versioni/0.1.17.json",
+ "versione": "0.1.18",
+ "note": "Template: tornando alla Home non restano più in cima i blocchi della pagina di prima (l'Hero non scende più); tolti i paragrafi ripetuti in 67 pagine.",
+ "file": "versioni/0.1.18.json",
  "pezzi": [
-  "pezzi/0.1.17/domus-astra-windows-0.1.17.zip.part00",
-  "pezzi/0.1.17/domus-astra-windows-0.1.17.zip.part01",
-  "pezzi/0.1.17/domus-astra-windows-0.1.17.zip.part02",
-  "pezzi/0.1.17/domus-astra-windows-0.1.17.zip.part03"
+  "pezzi/0.1.18/domus-astra-windows-0.1.18.zip.part00",
+  "pezzi/0.1.18/domus-astra-windows-0.1.18.zip.part01",
+  "pezzi/0.1.18/domus-astra-windows-0.1.18.zip.part02",
+  "pezzi/0.1.18/domus-astra-windows-0.1.18.zip.part03"
  ],
- "impronta": "cdc698cfe74b84fbe067b58d82173e772143242febe2b994f9682e7d06ec3776",
- "peso": 184262748
+ "impronta": "3cdafb50922e0289aa34420dbd05c52068f02b80150eab35a365bf9993823cf8",
+ "peso": 184264087
 }
