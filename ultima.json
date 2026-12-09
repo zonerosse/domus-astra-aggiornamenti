@@ -1,12 +1,12 @@
 {
- "versione": "0.1.15",
- "note": "Prova dell'aggiornamento automatico.",
+ "versione": "0.1.16",
+ "note": "Nuova famiglia «Storie personali» con 8 siti, archivio delle foto e pagine senza «Invito finale».",
  "pezzi": [
-  "pezzi/0.1.15/domus-astra-windows-0.1.15.zip.part00",
-  "pezzi/0.1.15/domus-astra-windows-0.1.15.zip.part01",
-  "pezzi/0.1.15/domus-astra-windows-0.1.15.zip.part02",
-  "pezzi/0.1.15/domus-astra-windows-0.1.15.zip.part03"
+  "pezzi/0.1.16/domus-astra-windows-0.1.16.zip.part00",
+  "pezzi/0.1.16/domus-astra-windows-0.1.16.zip.part01",
+  "pezzi/0.1.16/domus-astra-windows-0.1.16.zip.part02",
+  "pezzi/0.1.16/domus-astra-windows-0.1.16.zip.part03"
  ],
- "impronta": "93507cb67fde65a607b22936818aa1e68ad11aaa800f345f40d1328451788bb7",
- "peso": 177982152
+ "impronta": "7b8468b202e168bb194d28cf30cfbec604091892affcc5bc79e2e76da6fc9e9e",
+ "peso": 184113075
 }
