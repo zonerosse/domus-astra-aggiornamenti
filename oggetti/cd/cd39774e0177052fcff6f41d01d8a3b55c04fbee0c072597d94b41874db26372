@@ -1,0 +1,17 @@
+/* Il ponte fra la pagina del programma e il PC: leggere e scrivere i siti, aprire una cartella, chiedere i controlli di Sottosopra, mettere online i siti. Niente altro. */
+const { contextBridge, ipcRenderer } = require('electron');
+contextBridge.exposeInMainWorld('domus', {
+  leggi: (k) => ipcRenderer.sendSync('leggi', k),
+  scrivi: (k, v) => ipcRenderer.sendSync('scrivi', k, v),
+  apriCartella: () => ipcRenderer.invoke('apri-cartella'),
+  mostraCartella: (nome) => ipcRenderer.invoke('mostra-cartella', nome),
+  rete: (url) => ipcRenderer.invoke('rete', url),
+  suAggiornamento: (cb) => ipcRenderer.on('aggiornamento', (e, v) => cb(v)),
+  suAvanzamento: (cb) => ipcRenderer.on('agg-avanzamento', (e, a) => cb(a)),
+  aggiorna: () => ipcRenderer.invoke('aggiorna'),
+  salvaChiave: (id, valore) => ipcRenderer.invoke('chiave-salva', id, valore),
+  haChiave: (id) => ipcRenderer.invoke('chiave-c-e', id),
+  provaCollegamento: (dove, dati) => ipcRenderer.invoke('collega-prova', dove, dati),
+  pubblica: (richiesta) => ipcRenderer.invoke('pubblica', richiesta),
+  suPubblica: (cb) => { ipcRenderer.removeAllListeners('pub-avanzamento'); ipcRenderer.on('pub-avanzamento', (e, a) => cb(a)); },
+});
