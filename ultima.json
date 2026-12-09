@@ -1,13 +1,14 @@
 {
- "versione": "0.1.19",
- "note": "Impostazioni (l'ingranaggio in alto): versione del programma, «Cerca aggiornamenti» e la cartella dei siti. Tolti la campanella e il cerchio con le iniziali.",
- "file": "versioni/0.1.19.json",
+ "versione": "0.1.20",
+ "note": "16 nuovi siti personali: fornace, liscio, camper, modellini, pescatore di mare, cicloturista, cane da ferma, tartufi, Dolomiti, Appennino, ricettario della nonna, casa al mare, due paesi, Vespe d'epoca e Vespa club.",
+ "file": "versioni/0.1.20.json",
  "pezzi": [
-  "pezzi/0.1.19/domus-astra-windows-0.1.19.zip.part00",
-  "pezzi/0.1.19/domus-astra-windows-0.1.19.zip.part01",
-  "pezzi/0.1.19/domus-astra-windows-0.1.19.zip.part02",
-  "pezzi/0.1.19/domus-astra-windows-0.1.19.zip.part03"
+  "pezzi/0.1.20/domus-astra-windows-0.1.20.zip.part00",
+  "pezzi/0.1.20/domus-astra-windows-0.1.20.zip.part01",
+  "pezzi/0.1.20/domus-astra-windows-0.1.20.zip.part02",
+  "pezzi/0.1.20/domus-astra-windows-0.1.20.zip.part03",
+  "pezzi/0.1.20/domus-astra-windows-0.1.20.zip.part04"
  ],
- "impronta": "e6a953c801c6b122e5f6e7851f1f99eb180bb456282204e6c8c70f03cc5ada4a",
- "peso": 184264947
+ "impronta": "1181d711d78e01b968b93b178d1607dcedb6288d5284ced53e87b7c8fcd9fcc5",
+ "peso": 200773724
 }
