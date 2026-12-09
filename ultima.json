@@ -1,0 +1,12 @@
+{
+ "versione": "0.1.10",
+ "note": "Aggiornamenti scaricati direttamente dal repository.",
+ "pezzi": [
+  "pezzi/0.1.10/domus-astra-windows-0.1.10.zip.part00",
+  "pezzi/0.1.10/domus-astra-windows-0.1.10.zip.part01",
+  "pezzi/0.1.10/domus-astra-windows-0.1.10.zip.part02",
+  "pezzi/0.1.10/domus-astra-windows-0.1.10.zip.part03"
+ ],
+ "impronta": "cf900311565ae46b6e804116e3f2b23bf5448209b6b4df198799a16e7bd8a6e2",
+ "peso": 177981822
+}
