@@ -1,5 +1,5 @@
 {
- "versione": "0.1.26",
- "note": "Siti di partenza con almeno 300 parole per pagina; il Voto Google conta le parole come Google e Sottosopra; avviso sul riquadro pubblicitario di Netlify.",
- "file": "versioni/0.1.26.json"
+ "versione": "0.1.27",
+ "note": "Siti pubblicati con i loro caratteri (prima mancavano e la console del browser dava errori): buone pratiche di PageSpeed a 100.",
+ "file": "versioni/0.1.27.json"
 }
