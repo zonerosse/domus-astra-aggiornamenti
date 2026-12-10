@@ -1,5 +1,5 @@
 {
- "versione": "0.1.39",
- "note": "Le schede dei siti mostrano la foto vera anche per i siti aperti dal PC",
- "file": "versioni/0.1.39.json"
+ "versione": "0.1.40",
+ "note": "Controllo per Google: ogni voce si apre e dice dove si cambia, con Portami lì e la proposta pronta; etichette Solo su Google / Sulla pagina",
+ "file": "versioni/0.1.40.json"
 }
