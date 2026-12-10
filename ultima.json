@@ -1,5 +1,5 @@
 {
- "versione": "0.1.41",
- "note": "Dati strutturati: l'autore della pagina ha anche il nome scritto",
- "file": "versioni/0.1.41.json"
+ "versione": "0.1.42",
+ "note": "Cambia nome della pagina funziona; controlli di sicurezza su aggiornamenti, pubblicazione e link",
+ "file": "versioni/0.1.42.json"
 }
