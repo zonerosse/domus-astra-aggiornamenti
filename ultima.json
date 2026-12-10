@@ -1,5 +1,5 @@
 {
- "versione": "0.1.29",
- "note": "Editor più ordinato: Profilo attività, grandezza dei testi per blocco, elenco dei blocchi con ricerca e figure",
- "file": "versioni/0.1.29.json"
+ "versione": "0.1.30",
+ "note": "Menu e piè di pagina a gruppi, con la figura al passaggio del mouse; aggiornamento più robusto",
+ "file": "versioni/0.1.30.json"
 }
