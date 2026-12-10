@@ -1,5 +1,5 @@
 {
- "versione": "0.1.35",
- "note": "Metti online: istruzioni per la nuova pagina di Cloudflare",
- "file": "versioni/0.1.35.json"
+ "versione": "0.1.36",
+ "note": "Cloudflare: funziona anche con le chiavi nuove (cfut_), con l'ID dell'account",
+ "file": "versioni/0.1.36.json"
 }
