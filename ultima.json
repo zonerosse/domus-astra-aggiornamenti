@@ -1,5 +1,5 @@
 {
- "versione": "0.1.37",
- "note": "Siti pubblicati accessibili: 100 su 100 in PageSpeed su tutti i siti di partenza",
- "file": "versioni/0.1.37.json"
+ "versione": "0.1.38",
+ "note": "Menu elegante su una riga; Sottosopra propone da solo le fonti leggendo le pagine e cerca su Wikipedia e Wikidata",
+ "file": "versioni/0.1.38.json"
 }
