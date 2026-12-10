@@ -1,5 +1,5 @@
 {
- "versione": "0.1.44",
- "note": "Stile sobrio e stile Bosco; tono scuro leggibile; piè di pagina senza testi sbagliati; nota legale; punteggi accessibili",
- "file": "versioni/0.1.44.json"
+ "versione": "0.1.45",
+ "note": "Apertura con l'immagine a destra, pagina che si costruisce con i blocchi veri, menu a cinque stelle",
+ "file": "versioni/0.1.45.json"
 }
