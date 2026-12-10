@@ -1,5 +1,5 @@
 {
- "versione": "0.1.45",
- "note": "Apertura con l'immagine a destra, pagina che si costruisce con i blocchi veri, menu a cinque stelle",
- "file": "versioni/0.1.45.json"
+ "versione": "0.1.46",
+ "note": "Controllo: la stessa parola chiave su due pagine, con un'alternativa proposta",
+ "file": "versioni/0.1.46.json"
 }
