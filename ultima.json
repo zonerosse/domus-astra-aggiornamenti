@@ -1,5 +1,5 @@
 {
- "versione": "0.1.42",
- "note": "Cambia nome della pagina funziona; controlli di sicurezza su aggiornamenti, pubblicazione e link",
- "file": "versioni/0.1.42.json"
+ "versione": "0.1.43",
+ "note": "Sito nuovo su Cloudflare con la chiave già salvata: usa l'account giusto",
+ "file": "versioni/0.1.43.json"
 }
