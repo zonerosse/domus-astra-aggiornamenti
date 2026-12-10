@@ -1,14 +1,14 @@
 {
- "versione": "0.1.20",
- "note": "16 nuovi siti personali: fornace, liscio, camper, modellini, pescatore di mare, cicloturista, cane da ferma, tartufi, Dolomiti, Appennino, ricettario della nonna, casa al mare, due paesi, Vespe d'epoca e Vespa club.",
- "file": "versioni/0.1.20.json",
+ "versione": "0.1.21",
+ "note": "Siti di partenza riordinati in 11 categorie per tipo di attività (Cibo e locali, Ospitalità e turismo, Casa e mestieri, Salute, ...).",
+ "file": "versioni/0.1.21.json",
  "pezzi": [
-  "pezzi/0.1.20/domus-astra-windows-0.1.20.zip.part00",
-  "pezzi/0.1.20/domus-astra-windows-0.1.20.zip.part01",
-  "pezzi/0.1.20/domus-astra-windows-0.1.20.zip.part02",
-  "pezzi/0.1.20/domus-astra-windows-0.1.20.zip.part03",
-  "pezzi/0.1.20/domus-astra-windows-0.1.20.zip.part04"
+  "pezzi/0.1.21/domus-astra-windows-0.1.21.zip.part00",
+  "pezzi/0.1.21/domus-astra-windows-0.1.21.zip.part01",
+  "pezzi/0.1.21/domus-astra-windows-0.1.21.zip.part02",
+  "pezzi/0.1.21/domus-astra-windows-0.1.21.zip.part03",
+  "pezzi/0.1.21/domus-astra-windows-0.1.21.zip.part04"
  ],
- "impronta": "1181d711d78e01b968b93b178d1607dcedb6288d5284ced53e87b7c8fcd9fcc5",
- "peso": 200773724
+ "impronta": "21ef4d4530f2a6bdef6ee8175951c331f715675f43a8d6b870682da774d5abff",
+ "peso": 200774861
 }
