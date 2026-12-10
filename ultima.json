@@ -1,5 +1,5 @@
 {
- "versione": "0.1.28",
- "note": "Stile non chiude più il programma; foto più leggere e caratteri solo quelli usati nei siti pubblicati",
- "file": "versioni/0.1.28.json"
+ "versione": "0.1.29",
+ "note": "Editor più ordinato: Profilo attività, grandezza dei testi per blocco, elenco dei blocchi con ricerca e figure",
+ "file": "versioni/0.1.29.json"
 }

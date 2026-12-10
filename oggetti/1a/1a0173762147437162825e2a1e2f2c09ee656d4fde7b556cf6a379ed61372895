@@ -1,0 +1,217 @@
+/* Domus Astra per Windows: la finestra del programma e il salvataggio dei siti nella cartella Documenti\Domus Astra.
+   Ogni sito è una cartella con il suo sito.json: si copia, si sposta, se ne fa una copia di sicurezza come un documento. */
+const { app, BrowserWindow, ipcMain, dialog, shell, Menu, net } = require('electron');
+const path = require('path'), fs = require('fs'), os = require('os'), { spawn } = require('child_process');
+
+const BASE = path.join(app.getPath('documents'), 'Domus Astra');
+const slug = (t) => String(t || 'sito').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^A-Za-z0-9 _-]+/g, '').trim().slice(0, 80) || 'sito';
+function fileDi(k) {
+  if (k.startsWith('da-elenco')) return path.join(BASE, 'elenco.json');
+  if (k.startsWith('da-sito-')) return path.join(BASE, slug(k.slice(8)), 'sito.json');
+  return path.join(BASE, 'impostazioni', slug(k) + '.json');
+}
+ipcMain.on('leggi', (e, k) => { try { e.returnValue = fs.readFileSync(fileDi(k), 'utf8'); } catch { e.returnValue = null; } });
+ipcMain.on('scrivi', (e, k, v) => {
+  try { const f = fileDi(k); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f + '.tmp', v); fs.renameSync(f + '.tmp', f); e.returnValue = true; }
+  catch { e.returnValue = false; }
+});
+ipcMain.handle('apri-cartella', async () => {
+  fs.mkdirSync(BASE, { recursive: true });
+  const r = await dialog.showOpenDialog({ title: 'Apri un sito dal PC', defaultPath: BASE, properties: ['openDirectory'] });
+  if (r.canceled || !r.filePaths[0]) return null;
+  const f = path.join(r.filePaths[0], 'sito.json');
+  if (!fs.existsSync(f)) return { errore: "In questa cartella non c'è un sito di Domus Astra (manca il file sito.json)" };
+  return { sito: fs.readFileSync(f, 'utf8'), cartella: r.filePaths[0] };
+});
+ipcMain.handle('mostra-cartella', (e, nome) => { const d = nome ? path.join(BASE, slug(nome)) : BASE; fs.mkdirSync(d, { recursive: true }); return shell.openPath(d); });
+
+/* Sottosopra: i servizi di controllo di Punto Web Ferrara non accettano chiamate dalle pagine web di altri siti,
+   quindi le fa il programma. Solo quei tre indirizzi, nient'altro. */
+const SS_OK = /^https:\/\/puntowebferrara\.com\/api\/(scopri|pagina|lighthouse)\?/;
+ipcMain.handle('rete', async (e, url) => {
+  if (!SS_OK.test(String(url))) return { ok: false, status: 0, testo: '' };
+  const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 90000);
+  try {
+    const r = await net.fetch(url, { signal: ctl.signal, headers: { 'x-programma': 'domus-astra/' + app.getVersion(), 'accept': 'application/json' } });
+    return { ok: r.ok, status: r.status, testo: await r.text() };
+  } catch (err) { return { ok: false, status: 0, testo: '' }; }
+  finally { clearTimeout(t); }
+});
+
+/* Aggiornamenti. Le versioni nuove stanno nel repository pubblico zonerosse/domus-astra-aggiornamenti (solo i file del
+   programma già pronti: il codice resta privato). Ogni versione è una «release» con l'etichetta vX.Y.Z e lo zip
+   domus-astra-windows-X.Y.Z.zip. Il programma guarda all'avvio e poi ogni 6 ore; se c'è una versione più nuova lo dice,
+   e con «Aggiorna adesso» scarica lo zip, lo estrae accanto, si chiude e un piccolo script PowerShell nascosto scambia le cartelle e
+   riapre il programma. I siti stanno in Documenti\Domus Astra e non vengono toccati. */
+const AGG = 'https://api.github.com/repos/zonerosse/domus-astra-aggiornamenti/releases/latest';
+/* Dalla 0.1.10 le versioni le carica Claude come file normali nel repository (GitHub non accetta file oltre 100 MB,
+   quindi lo zip è diviso in pezzi): ultima.json dice versione, note, pezzi e impronta SHA-256 dello zip intero.
+   Le release restano come seconda strada. */
+const RAW = 'https://raw.githubusercontent.com/zonerosse/domus-astra-aggiornamenti/main/';
+let nuova = null;
+const piuNuova = (a, b) => { const x = a.split('.').map(Number), y = b.split('.').map(Number); for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); } return false; };
+async function daElenco() {
+  const r = await net.fetch(RAW + 'ultima.json?t=' + Date.now(), { cache: 'no-store' }); if (!r.ok) return null;
+  const j = await r.json(); if (!j.versione) return null;
+  /* dalla 0.1.17: elenco dei file con la loro impronta; si scaricano solo quelli che non ci sono già sul PC */
+  if (j.file) return { versione: String(j.versione), note: String(j.note || '').slice(0, 200), elenco: RAW + j.file };
+  if (!Array.isArray(j.pezzi) || !j.impronta) return null;
+  return { versione: String(j.versione), note: String(j.note || '').slice(0, 200), pezzi: j.pezzi.map((n) => RAW + n), impronta: String(j.impronta).toLowerCase(), peso: Number(j.peso) || 0 };
+}
+async function daRelease() {
+  const r = await net.fetch(AGG, { headers: { accept: 'application/vnd.github+json' } }); if (!r.ok) return null;
+  const j = await r.json(); const v = String(j.tag_name || '').replace(/^v/, '');
+  const zip = (j.assets || []).find((a) => /\.zip$/i.test(a.name)); if (!v || !zip) return null;
+  return { versione: v, note: String(j.body || '').split('\n')[0].slice(0, 200), pezzi: [zip.browser_download_url], impronta: '', peso: zip.size };
+}
+/* Impostazioni: versione e cartella dei siti; «Cerca aggiornamenti» chiede subito invece di aspettare le 6 ore. */
+ipcMain.handle('info', () => ({ versione: app.getVersion(), cartella: BASE }));
+ipcMain.handle('cerca-agg', async () => {
+  const trovate = (await Promise.all([daElenco().catch(() => null), daRelease().catch(() => null)])).filter(Boolean);
+  if (!trovate.length) return { errore: true };
+  let migliore = null; for (const t of trovate) if (!migliore || piuNuova(t.versione, migliore.versione)) migliore = t;
+  if (!piuNuova(migliore.versione, app.getVersion())) return { nuova: null };
+  nuova = migliore; return { nuova: { versione: nuova.versione, note: nuova.note } };
+});
+async function controllaAggiornamenti(w) {
+  try {
+    const trovate = (await Promise.all([daElenco().catch(() => null), daRelease().catch(() => null)])).filter(Boolean);
+    let migliore = null; for (const t of trovate) if (!migliore || piuNuova(t.versione, migliore.versione)) migliore = t;
+    if (!migliore || !piuNuova(migliore.versione, app.getVersion())) return;
+    nuova = migliore;
+    if (!w.isDestroyed()) w.webContents.send('aggiornamento', { versione: nuova.versione, note: nuova.note });
+  } catch {}
+}
+/* Aggiornamento a pezzi: l'elenco dice, per ogni file del programma, la sua impronta SHA-256 e la grandezza.
+   Si prepara «Domus Astra.nuovo» copiando dal PC i file che ci sono già (stessa impronta) e scaricando solo gli altri
+   da oggetti/<aa>/<impronta> (diviso in .p00, .p01… se supera i 45 MB, il limite di GitHub è 100 MB).
+   Di solito cambia solo il codice: pochi megabyte invece dei 180 dello zip intero. */
+async function soloCambiati(urlElenco, cartella, nuovaCart, di) {
+  const crypto = require('crypto');
+  const r = await net.fetch(urlElenco + '?t=' + Date.now(), { cache: 'no-store' }); if (!r.ok) throw new Error('elenco dei file non trovato (' + r.status + ')');
+  const el = (await r.json()).file || {};
+  di({ testo: 'Controllo i file che hai già…', quota: 0.02 });
+  const qui = new Map();
+  const giro = (d) => { for (const n of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, n.name); if (n.isDirectory()) giro(p); else if (n.isFile()) { try { qui.set(crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex'), p); } catch {} } } };
+  giro(cartella);
+  const servono = Object.entries(el).filter(([, v]) => !qui.has(v.s));
+  const daScaricare = [...new Map(servono.map(([, v]) => [v.s, v])).values()];
+  const tot = daScaricare.reduce((a, v) => a + v.n, 0) || 1; let presi = 0;
+  fs.rmSync(nuovaCart, { recursive: true, force: true }); fs.mkdirSync(nuovaCart, { recursive: true });
+  const scaricati = new Map();
+  for (const v of daScaricare) {
+    const tmpF = path.join(nuovaCart, '.scarico-' + v.s); const out = fs.createWriteStream(tmpF); const h = crypto.createHash('sha256');
+    const parti = v.p > 1 ? Array.from({ length: v.p }, (_, i) => '.p' + String(i).padStart(2, '0')) : [''];
+    for (const pz of parti) {
+      const rr = await net.fetch(RAW + 'oggetti/' + v.s.slice(0, 2) + '/' + v.s + pz, { cache: 'no-store' }); if (!rr.ok) throw new Error('download non riuscito (' + rr.status + ')');
+      for await (const c of rr.body) { const b = Buffer.from(c); out.write(b); h.update(b); presi += b.length; di({ testo: 'Scarico i file nuovi… ' + (presi / 1048576).toFixed(1) + ' di ' + (tot / 1048576).toFixed(1) + ' MB', quota: 0.05 + Math.min(presi / tot, 1) * 0.8 }); }
+    }
+    await new Promise((ok, ko) => out.end((err) => (err ? ko(err) : ok())));
+    if (h.digest('hex') !== v.s) throw new Error('un file scaricato è rovinato, riprova');
+    scaricati.set(v.s, tmpF);
+  }
+  di({ testo: 'Preparo la versione nuova…', quota: 0.9 });
+  for (const [rel, v] of Object.entries(el)) {
+    const dest = path.join(nuovaCart, ...rel.split('/')); fs.mkdirSync(path.dirname(dest), { recursive: true });
+    fs.copyFileSync(qui.get(v.s) || scaricati.get(v.s), dest);
+  }
+  for (const f of scaricati.values()) fs.rmSync(f, { force: true });
+}
+
+/* Un aggiornamento alla volta: un secondo clic su «Aggiorna adesso» faceva partire un secondo scambio di cartelle
+   che chiudeva la versione nuova appena aperta. */
+let aggInCorso = false;
+ipcMain.handle('aggiorna', async (e) => {
+  const w = BrowserWindow.fromWebContents(e.sender); const di = (a) => { if (!w.isDestroyed()) w.webContents.send('agg-avanzamento', a); };
+  if (aggInCorso) return; aggInCorso = true;
+  if (!nuova) return di({ errore: 'Nessuna versione nuova trovata.' });
+  if (process.platform !== 'win32') return di({ errore: "L'aggiornamento automatico funziona solo su Windows." });
+  const cartella = path.dirname(process.execPath), tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'domus-agg-'));
+  const zip = path.join(tmp, 'aggiornamento.zip'), nuovaCart = cartella + '.nuovo';
+  try {
+    if (nuova.elenco) await soloCambiati(nuova.elenco, cartella, nuovaCart, di);
+    else {
+    const hash = require('crypto').createHash('sha256'), out = fs.createWriteStream(zip); let presi = 0; const tot = nuova.peso;
+    for (const url of nuova.pezzi) {
+      const r = await net.fetch(url, { cache: 'no-store' }); if (!r.ok) throw new Error('download non riuscito (' + r.status + ')');
+      for await (const pezzo of r.body) { const b = Buffer.from(pezzo); out.write(b); hash.update(b); presi += b.length; if (tot) di({ testo: 'Scarico la versione nuova… ' + Math.round(presi / 1048576) + ' di ' + Math.round(tot / 1048576) + ' MB', quota: Math.min(presi / tot, 1) * 0.85 }); }
+    }
+    await new Promise((ok, ko) => out.end((err) => (err ? ko(err) : ok())));
+    if (nuova.impronta && hash.digest('hex') !== nuova.impronta) throw new Error('il file scaricato è rovinato, riprova');
+    di({ testo: 'Preparo la versione nuova…', quota: 0.9 });
+    fs.rmSync(nuovaCart, { recursive: true, force: true });
+    await new Promise((ok, ko) => { const p = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', `Expand-Archive -LiteralPath '${zip.replace(/'/g, "''")}' -DestinationPath '${nuovaCart.replace(/'/g, "''")}' -Force`], { windowsHide: true }); p.on('exit', (c) => (c === 0 ? ok() : ko(new Error('estrazione non riuscita')))); p.on('error', ko); });
+    }
+    if (!fs.existsSync(path.join(nuovaCart, path.basename(process.execPath)))) throw new Error('nella versione nuova manca il programma');
+    const exe = path.join(cartella, path.basename(process.execPath)), vecchia = cartella + '.vecchio';
+    /* Lo scambio delle cartelle lo fa PowerShell, nascosto: aspetta che QUESTO processo sia chiuso davvero (Wait-Process
+       sul suo numero, non una ricerca nel testo), sposta la cartella vecchia, mette la nuova e riapre il programma.
+       Se qualcosa non va, rimette la cartella di prima e riapre quella. */
+    const q = (t) => "'" + String(t).replace(/'/g, "''") + "'";
+    const ps1 = path.join(tmp, 'scambia.ps1');
+    const reg = path.join(BASE, 'aggiornamento.log');
+    fs.writeFileSync(ps1, '﻿' + [
+      `$ErrorActionPreference = 'SilentlyContinue'`,
+      `$c = ${q(cartella)}; $n = ${q(nuovaCart)}; $v = ${q(vecchia)}; $e = ${q(exe)}; $r = ${q(reg)}`,
+      `function Scrivi($t) { Add-Content -LiteralPath $r -Value ((Get-Date -Format 'dd/MM/yyyy HH:mm:ss') + '  ' + $t) }`,
+      // rinomina riprovando fino a 2 minuti: l'antivirus tiene aperti i file appena estratti per controllarli
+      `function Rinomina($da, $a) { for ($i = 0; $i -lt 120; $i++) { try { Rename-Item -LiteralPath $da -NewName (Split-Path $a -Leaf) -ErrorAction Stop; return $true } catch { $m = $_.Exception.Message; Start-Sleep -Seconds 1 } }; Scrivi ("non riesco a rinominare " + $da + ": " + $m); return $false }`,
+      `Scrivi 'aggiornamento a ${nuova.versione}: aspetto la chiusura del programma'`,
+      `Wait-Process -Id ${process.pid} -Timeout 60`,
+      `Get-Process | Where-Object { $_.Path -and $_.Path.StartsWith($c + '\\') } | Stop-Process -Force`,
+      `Start-Sleep -Seconds 2`,
+      `Remove-Item -LiteralPath $v -Recurse -Force`,
+      `if (Rinomina $c $v) { if (Rinomina $n $c) { Scrivi 'fatto' } else { Rinomina $v $c | Out-Null; Scrivi 'rimessa la versione di prima' } }`,
+      `Start-Process -FilePath $e`,
+      `Start-Sleep -Seconds 5`,
+      `Remove-Item -LiteralPath $v -Recurse -Force`,
+      `Remove-Item -LiteralPath ${q(tmp)} -Recurse -Force`,
+      '',
+    ].join('\r\n'));
+    di({ testo: 'Riapro Domus Astra…', quota: 1 });
+    /* Lo script lo avvia wscript.exe con un piccolo .vbs: wscript lancia PowerShell nascosto e si chiude subito, così
+       PowerShell non è «figlio» di Domus Astra e non si chiude insieme a lui (lanciato direttamente veniva chiuso). */
+    const vbs = path.join(tmp, 'avvia.vbs');
+    fs.writeFileSync(vbs, Buffer.from('﻿' + 'CreateObject("WScript.Shell").Run "powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File ""' + ps1 + '""", 0, False\r\n', 'utf16le'));
+    spawn('wscript.exe', ['//B', '//Nologo', vbs], { cwd: os.tmpdir(), detached: true, stdio: 'ignore', windowsHide: true }).unref();
+    setTimeout(() => app.quit(), 2500);
+  } catch (err) { aggInCorso = false; di({ errore: 'Non sono riuscito ad aggiornare: ' + (err.message || err) + '. Il programma resta quello di prima.' }); }
+});
+
+require('./pubblica').registra(BASE, __dirname);
+
+function finestra() {
+  const w = new BrowserWindow({
+    width: 1360, height: 900, minWidth: 1000, minHeight: 680, title: 'Domus Astra', backgroundColor: '#0f172a',
+    // niente barra del titolo di Windows: i tasti riduci/ingrandisci/chiudi stanno sopra la barra del programma (più spazio per lavorare)
+    titleBarStyle: 'hidden', titleBarOverlay: { color: '#ffffff', symbolColor: '#0f172a', height: 48 },
+    icon: path.join(__dirname, 'icona.png'), show: false,
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, spellcheck: true },
+  });
+  // il titolo della finestra è sempre «Domus Astra», non quello della pagina (che nelle anteprime dice il numero)
+  w.on('page-title-updated', (e) => e.preventDefault());
+  // la finestra compare appena la pagina è pronta; se la pagina tarda, compare comunque dopo 5 secondi (mai un programma aperto e invisibile)
+  const mostra = () => { if (!w.isDestroyed() && !w.isVisible()) { w.maximize(); w.show(); } };
+  w.once('ready-to-show', mostra); setTimeout(mostra, 5000);
+  // i collegamenti verso internet (guide, Cloudflare, Google…) si aprono nel browser, non dentro il programma
+  /* tasto destro: Taglia, Copia, Incolla, Seleziona tutto (Electron di suo non ha nessun menu) */
+  w.webContents.on('context-menu', (e, p) => {
+    const voci = [];
+    if (p.isEditable) voci.push({ label: 'Taglia', role: 'cut', enabled: p.editFlags.canCut }, { label: 'Copia', role: 'copy', enabled: p.editFlags.canCopy }, { label: 'Incolla', role: 'paste', enabled: p.editFlags.canPaste }, { type: 'separator' }, { label: 'Seleziona tutto', role: 'selectAll' });
+    else if (p.selectionText && p.selectionText.trim()) voci.push({ label: 'Copia', role: 'copy' });
+    if (p.linkURL && /^https?:/.test(p.linkURL)) voci.push(...(voci.length ? [{ type: 'separator' }] : []), { label: 'Copia il link', click: () => require('electron').clipboard.writeText(p.linkURL) });
+    if (voci.length) Menu.buildFromTemplate(voci).popup({ window: w });
+  });
+  w.webContents.setWindowOpenHandler(({ url }) => { if (/^https?:/.test(url)) shell.openExternal(url); return { action: 'deny' }; });
+  w.webContents.on('will-navigate', (e, url) => { if (/^https?:/.test(url)) { e.preventDefault(); shell.openExternal(url); } });
+  w.loadFile(path.join(__dirname, 'programma.html'));
+  w.webContents.once('did-finish-load', () => { setTimeout(() => controllaAggiornamenti(w), 8000); setInterval(() => controllaAggiornamenti(w), 6 * 3600 * 1000); });
+}
+Menu.setApplicationMenu(null);
+// una sola copia del programma: se lo riapri, torna davanti la finestra già aperta
+if (!app.requestSingleInstanceLock()) app.quit();
+else {
+  app.on('second-instance', () => { const w = BrowserWindow.getAllWindows()[0]; if (!w) return finestra(); if (!w.isVisible()) { w.maximize(); w.show(); } if (w.isMinimized()) w.restore(); w.focus(); });
+  app.whenReady().then(finestra);
+}
+app.on('window-all-closed', () => app.quit());
