@@ -1,0 +1,190 @@
+const url = require('url');
+/* Pubblicazione vera dei siti da Domus Astra: Cloudflare Pages, Netlify o uno spazio web via FTP.
+   La pagina del programma prepara i file del sito (src/lib/esporta.tsx di Opus) e li passa qui; qui si leggono i byte
+   delle foto, si controlla cosa è cambiato e si manda online solo quello. Le chiavi d'accesso (token Cloudflare e
+   Netlify, password FTP) restano solo su questo PC, cifrate da Windows (safeStorage = DPAPI dell'utente). */
+const { app, ipcMain, safeStorage, net, BrowserWindow } = require('electron');
+const path = require('path'), fs = require('fs'), crypto = require('crypto');
+const { blake3 } = require('@noble/hashes/blake3');
+const ftp = require('basic-ftp');
+const { Readable } = require('stream');
+
+const CF = 'https://api.cloudflare.com/client/v4';
+const NL = 'https://api.netlify.com/api/v1';
+const TIPI = { html: 'text/html; charset=utf-8', css: 'text/css', js: 'application/javascript', json: 'application/json', xml: 'application/xml', txt: 'text/plain; charset=utf-8',
+  webp: 'image/webp', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', gif: 'image/gif', svg: 'image/svg+xml', avif: 'image/avif', ico: 'image/x-icon' };
+const tipo = (p) => TIPI[path.extname(p).slice(1).toLowerCase()] || 'application/octet-stream';
+
+/* ---- chiavi d'accesso, cifrate da Windows ---- */
+const fileChiavi = () => path.join(app.getPath('userData'), 'chiavi.json');
+function leggiChiavi() { try { return JSON.parse(fs.readFileSync(fileChiavi(), 'utf8')); } catch { return {}; } }
+function salvaChiave(id, valore) {
+  const c = leggiChiavi();
+  if (valore == null) delete c[id]; else c[id] = safeStorage.isEncryptionAvailable() ? 'c:' + safeStorage.encryptString(valore).toString('base64') : 'p:' + Buffer.from(valore).toString('base64');
+  fs.writeFileSync(fileChiavi(), JSON.stringify(c));
+}
+function chiave(id) {
+  const v = leggiChiavi()[id]; if (!v) return '';
+  return v.startsWith('c:') ? safeStorage.decryptString(Buffer.from(v.slice(2), 'base64')) : Buffer.from(v.slice(2), 'base64').toString();
+}
+
+/* ---- i byte di ogni file del sito ---- */
+function byteDi(f, cartellaApp) {
+  if (f.testo != null) return Buffer.from(f.testo, 'utf8');
+  const s = String(f.src || '');
+  const m = s.match(/^data:[^;,]*(;base64)?,(.*)$/s);
+  if (m) return m[1] ? Buffer.from(m[2], 'base64') : Buffer.from(decodeURIComponent(m[2]));
+  /* nel programma le foto dei modelli hanno un indirizzo file:///…/assets/…: si legge il file vero, solo dentro la cartella del programma */
+  const p = /^file:/i.test(s) ? url.fileURLToPath(s.split('?')[0]) : path.join(cartellaApp, decodeURIComponent(s.replace(/^\.?\//, '').split('?')[0]));
+  const dentro = (a, b) => { const x = path.resolve(a), y = path.resolve(b) + path.sep; return process.platform === 'win32' ? x.toLowerCase().startsWith(y.toLowerCase()) : x.startsWith(y); };
+  if (!dentro(p, cartellaApp)) throw new Error('foto non valida');
+  return fs.readFileSync(p);
+}
+
+async function richiesta(url, opz = {}) {
+  const r = await net.fetch(url, opz); const testo = await r.text(); let j = null; try { j = JSON.parse(testo); } catch {}
+  return { ok: r.ok, status: r.status, j, testo };
+}
+const errCF = (r) => (r.j && r.j.errors && r.j.errors[0] && r.j.errors[0].message) || ('risposta ' + r.status);
+const nomeProgetto = (s) => String(s || 'sito').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 50) || 'sito';
+
+/* ================= Cloudflare Pages (caricamento diretto, come fa wrangler) ================= */
+async function cfProva(token) {
+  const h = { authorization: 'Bearer ' + token };
+  const v = await richiesta(CF + '/user/tokens/verify', { headers: h });
+  if (!v.ok || !v.j?.success) throw new Error('la chiave di Cloudflare non è valida (' + errCF(v) + ')');
+  const a = await richiesta(CF + '/accounts?per_page=50', { headers: h });
+  const conti = (a.j?.result || []).map((x) => ({ id: x.id, nome: x.name }));
+  if (!conti.length) throw new Error("la chiave non vede nessun account Cloudflare: nel creare la chiave scegli il tuo account in «Account Resources»");
+  return { conti };
+}
+async function cfPubblica({ token, conto, progetto }, file, di) {
+  const h = { authorization: 'Bearer ' + token };
+  /* il progetto: se non c'è lo crea */
+  let p = await richiesta(`${CF}/accounts/${conto}/pages/projects/${progetto}`, { headers: h });
+  if (p.status === 404 || (p.j && !p.j.success && /not found/i.test(errCF(p)))) {
+    di('Creo il sito su Cloudflare…');
+    p = await richiesta(`${CF}/accounts/${conto}/pages/projects`, { method: 'POST', headers: { ...h, 'content-type': 'application/json' }, body: JSON.stringify({ name: progetto, production_branch: 'main' }) });
+    if (!p.j?.success) throw new Error('Cloudflare non ha creato il sito: ' + errCF(p));
+  } else if (!p.j?.success) throw new Error('Cloudflare: ' + errCF(p));
+  const sub = p.j.result.subdomain;
+  const tk = await richiesta(`${CF}/accounts/${conto}/pages/projects/${progetto}/upload-token`, { headers: h });
+  if (!tk.j?.success) throw new Error('Cloudflare: ' + errCF(tk));
+  const jh = { authorization: 'Bearer ' + tk.j.result.jwt, 'content-type': 'application/json' };
+  /* impronte come wrangler: blake3(base64 del contenuto + estensione), primi 32 caratteri */
+  const voci = file.filter((f) => f.percorso !== '_headers' && f.percorso !== '.htaccess').map((f) => {
+    const b64 = f.byte.toString('base64'); const est = path.extname(f.percorso).slice(1);
+    return { percorso: '/' + f.percorso, b64, hash: Buffer.from(blake3(b64 + est)).toString('hex').slice(0, 32), tipo: tipo(f.percorso), peso: f.byte.length };
+  });
+  const tutte = [...new Set(voci.map((v) => v.hash))];
+  const cm = await richiesta(CF + '/pages/assets/check-missing', { method: 'POST', headers: jh, body: JSON.stringify({ hashes: tutte }) });
+  if (!cm.j?.success) throw new Error('Cloudflare: ' + errCF(cm));
+  const mancano = new Set(cm.j.result); const daMandare = voci.filter((v, i, a) => mancano.has(v.hash) && a.findIndex((x) => x.hash === v.hash) === i);
+  let mandati = 0, gruppo = [], pesoGr = 0;
+  const manda = async () => { if (!gruppo.length) return;
+    const r = await richiesta(CF + '/pages/assets/upload', { method: 'POST', headers: jh, body: JSON.stringify(gruppo.map((v) => ({ key: v.hash, value: v.b64, metadata: { contentType: v.tipo }, base64: true }))) });
+    if (!r.j?.success) throw new Error('Cloudflare non ha ricevuto i file: ' + errCF(r));
+    mandati += gruppo.length; di(`Mando i file cambiati… ${mandati} di ${daMandare.length}`, mandati / Math.max(daMandare.length, 1)); gruppo = []; pesoGr = 0; };
+  for (const v of daMandare) { if (pesoGr + v.b64.length > 30e6 || gruppo.length >= 500) await manda(); gruppo.push(v); pesoGr += v.b64.length; }
+  await manda();
+  await richiesta(CF + '/pages/assets/upsert-hashes', { method: 'POST', headers: jh, body: JSON.stringify({ hashes: tutte }) });
+  di('Pubblico…', 0.95);
+  const form = new FormData();
+  form.append('manifest', JSON.stringify(Object.fromEntries(voci.map((v) => [v.percorso, v.hash]))));
+  form.append('branch', 'main');
+  const hd = file.find((f) => f.percorso === '_headers'); if (hd) form.append('_headers', new Blob([hd.byte]), '_headers');
+  const d = await richiesta(`${CF}/accounts/${conto}/pages/projects/${progetto}/deployments`, { method: 'POST', headers: h, body: form });
+  if (!d.j?.success) throw new Error('Cloudflare non ha pubblicato: ' + errCF(d));
+  return { url: 'https://' + sub, inviati: daMandare.length, totale: voci.length };
+}
+
+/* ================= Netlify ================= */
+async function nlProva(token) {
+  const r = await richiesta(NL + '/user', { headers: { authorization: 'Bearer ' + token } });
+  if (!r.ok) throw new Error('la chiave di Netlify non è valida (risposta ' + r.status + ')');
+  return { utente: r.j?.email || r.j?.full_name || '' };
+}
+async function nlPubblica({ token, sitoId, progetto }, file, di) {
+  const h = { authorization: 'Bearer ' + token, 'content-type': 'application/json' };
+  let id = sitoId, url = '';
+  if (id) { const s = await richiesta(`${NL}/sites/${id}`, { headers: h }); if (s.ok) url = s.j.ssl_url || s.j.url; else id = ''; }
+  if (!id) {
+    di('Creo il sito su Netlify…');
+    for (let i = 0; i < 5 && !id; i++) {
+      const s = await richiesta(NL + '/sites', { method: 'POST', headers: h, body: JSON.stringify({ name: i ? `${progetto}-${crypto.randomBytes(2).toString('hex')}` : progetto }) });
+      if (s.ok) { id = s.j.id; url = s.j.ssl_url || s.j.url; } else if (s.status !== 422) throw new Error('Netlify non ha creato il sito (risposta ' + s.status + ')');
+    }
+    if (!id) throw new Error('Netlify: nessun nome libero per il sito');
+  }
+  const voci = file.filter((f) => f.percorso !== '.htaccess').map((f) => ({ percorso: '/' + f.percorso, byte: f.byte, sha: crypto.createHash('sha1').update(f.byte).digest('hex') }));
+  const d = await richiesta(`${NL}/sites/${id}/deploys`, { method: 'POST', headers: h, body: JSON.stringify({ files: Object.fromEntries(voci.map((v) => [v.percorso, v.sha])) }) });
+  if (!d.ok) throw new Error('Netlify non ha accettato la pubblicazione (risposta ' + d.status + ')');
+  const servono = new Set(d.j.required || []); const daMandare = voci.filter((v, i, a) => servono.has(v.sha) && a.findIndex((x) => x.sha === v.sha) === i);
+  let n = 0;
+  for (const v of daMandare) {
+    const r = await richiesta(`${NL}/deploys/${d.j.id}/files${encodeURI(v.percorso)}`, { method: 'PUT', headers: { authorization: h.authorization, 'content-type': 'application/octet-stream' }, body: v.byte });
+    if (!r.ok) throw new Error('Netlify non ha ricevuto ' + v.percorso + ' (risposta ' + r.status + ')');
+    di(`Mando i file cambiati… ${++n} di ${daMandare.length}`, n / daMandare.length);
+  }
+  di('Pubblico…', 0.95);
+  for (let i = 0; i < 60; i++) { const s = await richiesta(`${NL}/deploys/${d.j.id}`, { headers: h }); if (s.j?.state === 'ready') break; if (s.j?.state === 'error') throw new Error('Netlify: ' + (s.j.error_message || 'errore nella pubblicazione')); await new Promise((x) => setTimeout(x, 1000)); }
+  return { url, sitoId: id, inviati: daMandare.length, totale: voci.length };
+}
+
+/* ================= FTP (spazio web già pagato: Aruba, Register…) ================= */
+async function ftpCollega(c) {
+  const cl = new ftp.Client(30000);
+  try { await cl.access({ host: c.host, port: Number(c.porta) || 21, user: c.utente, password: c.password, secure: true, secureOptions: { rejectUnauthorized: false } }); return { cl, sicuro: true }; }
+  catch { cl.close(); const c2 = new ftp.Client(30000); await c2.access({ host: c.host, port: Number(c.porta) || 21, user: c.utente, password: c.password, secure: false }); return { cl: c2, sicuro: false }; }
+}
+async function ftpProva(c) { const { cl, sicuro } = await ftpCollega(c); try { await cl.list(c.cartella || '/'); } finally { cl.close(); } return { sicuro }; }
+async function ftpPubblica(c, file, di, statoFile) {
+  const prima = (() => { try { return JSON.parse(fs.readFileSync(statoFile, 'utf8')); } catch { return {}; } })();
+  const voci = file.filter((f) => f.percorso !== '_headers').map((f) => ({ percorso: f.percorso, byte: f.byte, sha: crypto.createHash('sha1').update(f.byte).digest('hex') }));
+  const { cl } = await ftpCollega(c); const radice = '/' + String(c.cartella || '').replace(/^\/+|\/+$/g, '');
+  /* se sullo spazio web il sito non c'è più (cartella svuotata o cambiata), si rimanda tutto */
+  let ce = false; try { ce = (await cl.list(radice)).some((x) => x.name === 'index.html'); } catch {}
+  const daMandare = voci.filter((v) => !ce || prima[v.percorso] !== v.sha);
+  const ora = {};
+  try {
+    let n = 0;
+    for (const v of daMandare) {
+      const dir = path.posix.join(radice, path.posix.dirname(v.percorso));
+      await cl.ensureDir(dir); await cl.uploadFrom(Readable.from(v.byte), path.posix.basename(v.percorso));
+      di(`Mando i file cambiati… ${++n} di ${daMandare.length}`, n / daMandare.length);
+    }
+    /* le foto e le pagine tolte dal sito si tolgono anche online */
+    for (const vecchio of Object.keys(prima)) if (!voci.some((v) => v.percorso === vecchio)) { try { await cl.remove(path.posix.join(radice, vecchio)); } catch {} }
+  } finally { cl.close(); }
+  for (const v of voci) ora[v.percorso] = v.sha;
+  fs.writeFileSync(statoFile, JSON.stringify(ora));
+  return { inviati: daMandare.length, totale: voci.length };
+}
+
+function registra(BASE, cartellaApp) {
+  ipcMain.handle('chiave-salva', (e, id, valore) => { salvaChiave(id, valore); return true; });
+  ipcMain.handle('chiave-c-e', (e, id) => !!leggiChiavi()[id]);
+  ipcMain.handle('collega-prova', async (e, dove, dati) => {
+    try {
+      if (dove === 'cloudflare') return { ok: true, ...(await cfProva(dati.token)) };
+      if (dove === 'netlify') return { ok: true, ...(await nlProva(dati.token)) };
+      if (dove === 'ftp') return { ok: true, ...(await ftpProva(dati)) };
+    } catch (err) { return { ok: false, errore: String(err.message || err) }; }
+  });
+  ipcMain.handle('pubblica', async (e, richiestaSito) => {
+    const w = BrowserWindow.fromWebContents(e.sender); const di = (testo, quota) => { if (!w.isDestroyed()) w.webContents.send('pub-avanzamento', { testo, quota }); };
+    const { dove, idSito, impost, file: fileSito } = richiestaSito;
+    try {
+      di('Preparo le pagine e le foto…', 0.02);
+      const file = fileSito.map((f) => ({ percorso: f.percorso, byte: byteDi(f, cartellaApp) }));
+      const cartellaSito = path.join(BASE, idSito); fs.mkdirSync(cartellaSito, { recursive: true });
+      let esito;
+      if (dove === 'cloudflare') esito = await cfPubblica({ token: chiave('cloudflare'), conto: impost.conto, progetto: impost.progetto || nomeProgetto(idSito) }, file, di);
+      else if (dove === 'netlify') esito = await nlPubblica({ token: chiave('netlify'), sitoId: impost.sitoId, progetto: impost.progetto || nomeProgetto(idSito) }, file, di);
+      else if (dove === 'ftp') esito = await ftpPubblica({ ...impost, password: chiave('ftp:' + idSito) }, file, di, path.join(cartellaSito, 'pubblicato-ftp.json'));
+      else throw new Error('scegli prima dove mettere il sito');
+      return { ok: true, ...esito };
+    } catch (err) { return { ok: false, errore: String(err.message || err) }; }
+  });
+}
+module.exports = { registra, nomeProgetto };
