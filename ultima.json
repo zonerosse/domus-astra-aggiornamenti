@@ -1,5 +1,5 @@
 {
- "versione": "0.1.27",
- "note": "Siti pubblicati con i loro caratteri (prima mancavano e la console del browser dava errori): buone pratiche di PageSpeed a 100.",
- "file": "versioni/0.1.27.json"
+ "versione": "0.1.28",
+ "note": "Stile non chiude più il programma; foto più leggere e caratteri solo quelli usati nei siti pubblicati",
+ "file": "versioni/0.1.28.json"
 }
