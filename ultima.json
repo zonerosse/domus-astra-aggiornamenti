@@ -1,5 +1,5 @@
 {
- "versione": "0.1.25",
- "note": "Editor: ora la pagina scorre anche sotto la testata, per cambiare testi e foto di tutti i blocchi. Siti di partenza con testi più lunghi.",
- "file": "versioni/0.1.25.json"
+ "versione": "0.1.26",
+ "note": "Siti di partenza con almeno 300 parole per pagina; il Voto Google conta le parole come Google e Sottosopra; avviso sul riquadro pubblicitario di Netlify.",
+ "file": "versioni/0.1.26.json"
 }
