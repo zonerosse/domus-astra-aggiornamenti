@@ -1,14 +1,14 @@
 {
- "versione": "0.1.21",
- "note": "Siti di partenza riordinati in 11 categorie per tipo di attività (Cibo e locali, Ospitalità e turismo, Casa e mestieri, Salute, ...).",
- "file": "versioni/0.1.21.json",
+ "versione": "0.1.22",
+ "note": "Metti online vero: collegamento a Cloudflare, Netlify o al tuo spazio FTP con la chiave o la password, invio dei soli file cambiati, link al sito alla fine.",
+ "file": "versioni/0.1.22.json",
  "pezzi": [
-  "pezzi/0.1.21/domus-astra-windows-0.1.21.zip.part00",
-  "pezzi/0.1.21/domus-astra-windows-0.1.21.zip.part01",
-  "pezzi/0.1.21/domus-astra-windows-0.1.21.zip.part02",
-  "pezzi/0.1.21/domus-astra-windows-0.1.21.zip.part03",
-  "pezzi/0.1.21/domus-astra-windows-0.1.21.zip.part04"
+  "pezzi/0.1.22/domus-astra-windows-0.1.22.zip.part00",
+  "pezzi/0.1.22/domus-astra-windows-0.1.22.zip.part01",
+  "pezzi/0.1.22/domus-astra-windows-0.1.22.zip.part02",
+  "pezzi/0.1.22/domus-astra-windows-0.1.22.zip.part03",
+  "pezzi/0.1.22/domus-astra-windows-0.1.22.zip.part04"
  ],
- "impronta": "21ef4d4530f2a6bdef6ee8175951c331f715675f43a8d6b870682da774d5abff",
- "peso": 200774861
+ "impronta": "f1fbc728d5185b038487625290f9b26cc0ee567d2eebe377982e636ff269ff8e",
+ "peso": 200813910
 }
