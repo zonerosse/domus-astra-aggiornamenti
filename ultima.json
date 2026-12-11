@@ -1,5 +1,5 @@
 {
- "versione": "0.1.52",
- "note": "Fonti: niente più proposte prese dagli indirizzi scritti nel testo (es. canarini); spiegato dove va il link della scheda Google",
- "file": "versioni/0.1.52.json"
+ "versione": "0.1.53",
+ "note": "Fonti: niente sigle tecniche (MIT, HTML…) né enti fuori tema; tasti «Apri la Scheda Google» e «Collega i profili»",
+ "file": "versioni/0.1.53.json"
 }
