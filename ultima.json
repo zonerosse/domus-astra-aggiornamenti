@@ -1,5 +1,5 @@
 {
- "versione": "0.1.47",
- "note": "Fonti: ricerca anche su tutto il web, si può scrivere l'indirizzo di un sito (es. puckeditor.com), proposte più precise senza film e riviste",
- "file": "versioni/0.1.47.json"
+ "versione": "0.1.48",
+ "note": "Fonti: niente più COM sui siti che non parlano di uccelli, niente film o riviste dalle proposte di Wikipedia",
+ "file": "versioni/0.1.48.json"
 }
