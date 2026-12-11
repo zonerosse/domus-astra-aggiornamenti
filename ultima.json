@@ -1,5 +1,5 @@
 {
- "versione": "0.1.55",
- "note": "Sottosopra: «Sistema» delle fonti le trova e le inserisce da solo in ogni pagina; se manca la scheda Google lo dice in cima e porta al Profilo attività",
- "file": "versioni/0.1.55.json"
+ "versione": "0.1.56",
+ "note": "Sottosopra semplice: un solo tasto «Sistema tutto», poi solo quello che serve a te; i 48 controlli sotto Dettagli",
+ "file": "versioni/0.1.56.json"
 }
