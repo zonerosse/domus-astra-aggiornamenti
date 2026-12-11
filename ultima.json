@@ -1,5 +1,5 @@
 {
- "versione": "0.1.51",
- "note": "Fonti da internet: descrizioni pulite (prima frase vera, senza titoli né pezzi di menu) e titoli senza il nome del sito in coda",
- "file": "versioni/0.1.51.json"
+ "versione": "0.1.52",
+ "note": "Fonti: niente più proposte prese dagli indirizzi scritti nel testo (es. canarini); spiegato dove va il link della scheda Google",
+ "file": "versioni/0.1.52.json"
 }
