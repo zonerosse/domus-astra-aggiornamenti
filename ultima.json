@@ -1,5 +1,5 @@
 {
- "versione": "0.1.80",
- "note": "Pagina iniziale: 128 blocchi",
- "file": "versioni/0.1.80.json"
+ "versione": "0.1.81",
+ "note": "Contrasto: scritte che compaiono con l'animazione sempre leggibili per PageSpeed",
+ "file": "versioni/0.1.81.json"
 }
