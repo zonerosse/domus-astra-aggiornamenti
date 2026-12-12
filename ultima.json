@@ -1,5 +1,5 @@
 {
- "versione": "0.1.60",
- "note": "«Vedi il sito»: il sito come sarà online (menu, tendine, foto che scorrono, meteo), pagine in una tendina",
- "file": "versioni/0.1.60.json"
+ "versione": "0.1.61",
+ "note": "Foto: dalla scheda Foto tocchi una foto e scegli dove metterla nella pagina",
+ "file": "versioni/0.1.61.json"
 }
