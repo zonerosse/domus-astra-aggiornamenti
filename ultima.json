@@ -1,5 +1,5 @@
 {
- "versione": "0.1.68",
- "note": "Servizi del sito: il sito come app sul telefono e i rimandi dagli indirizzi vecchi",
- "file": "versioni/0.1.68.json"
+ "versione": "0.1.69",
+ "note": "Servizi del sito: protezione degli script (CSP) con le impronte calcolate a ogni pubblicazione",
+ "file": "versioni/0.1.69.json"
 }
