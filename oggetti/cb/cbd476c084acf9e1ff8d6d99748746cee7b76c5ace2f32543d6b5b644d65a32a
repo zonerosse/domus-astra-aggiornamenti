@@ -1,0 +1,5 @@
+.sv-avviso{background:#1f2937;color:#fff;text-align:center;padding:10px 16px;font:600 15px/1.4 system-ui,sans-serif}
+.sv-app{position:fixed;left:12px;bottom:14px;z-index:9999;display:flex;align-items:center;gap:8px;background:#fff;color:#1f2937;border:1px solid #e3e7ec;border-radius:999px;padding:6px 10px 6px 6px;box-shadow:0 6px 18px rgba(0,0,0,.15);font:600 13px system-ui,sans-serif}
+.sv-app img{width:28px;height:28px;border-radius:7px}.sv-app i{font-style:normal;color:#64748b;padding:0 2px 0 6px;font-size:16px}
+.sv-app-p{position:fixed;left:0;right:0;bottom:0;z-index:10000;background:#fff;color:#1f2937;border-top:1px solid #e3e7ec;padding:16px;box-shadow:0 -8px 20px rgba(0,0,0,.12);font:14px/1.5 system-ui,sans-serif}
+.sv-app-p b{display:block;margin-bottom:6px}.sv-app-p button{display:block;margin-top:10px;background:#1f2937;color:#fff;border:0;border-radius:8px;padding:9px 16px;font:inherit}

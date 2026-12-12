@@ -1,0 +1,26 @@
+/* Domus Astra · Modulo contatti e iscrizione alle novità: controllo antispam di Cloudflare (Turnstile) e invio al server del sito */
+(function () {
+  var moduli = document.querySelectorAll('form[data-sv]'); if (!moduli.length) return;
+  var CHIAVE = 'DOMUS_TS_SITEKEY', pronti = [];
+  var avvia = function () { moduli.forEach(function (f) { var c = f.querySelector('.sv-ts'); if (c && window.turnstile) f._ts = window.turnstile.render(c, { sitekey: CHIAVE, language: 'it' }); }); };
+  window.svTsPronto = avvia;
+  var s = document.createElement('script'); s.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit&onload=svTsPronto'; s.async = true; document.head.appendChild(s);
+  moduli.forEach(function (f) {
+    f.addEventListener('submit', function (e) {
+      e.preventDefault(); var b = f.querySelector('button[type=submit]'), m = f.querySelector('.sv-esito');
+      var d = { pagina: location.pathname }; new FormData(f).forEach(function (v, k) { d[k] = v; });
+      d.privacy = !!f.querySelector('input[name=privacy]:checked');
+      d.ts = window.turnstile && f._ts !== undefined ? window.turnstile.getResponse(f._ts) : '';
+      if (!d.ts) { m.textContent = 'Aspetta un attimo il controllo antispam, poi riprova.'; m.className = 'sv-esito no'; return; }
+      b.disabled = true; var t = b.textContent; b.textContent = 'Invio…';
+      fetch(f.getAttribute('data-sv') === 'novita' ? '/api/iscrizione' : '/api/contatto', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(d) })
+        .then(function (r) { return r.json().catch(function () { return {}; }); })
+        .then(function (j) {
+          if (j.ok) { f.reset(); m.textContent = f.getAttribute('data-grazie') || 'Grazie, ricevuto.'; m.className = 'sv-esito ok'; }
+          else { m.textContent = 'Non è partito: ' + (j.errore || 'riprova tra poco') + '.'; m.className = 'sv-esito no'; }
+        })
+        .catch(function () { m.textContent = 'Non è partito: controlla la connessione e riprova.'; m.className = 'sv-esito no'; })
+        .then(function () { b.disabled = false; b.textContent = t; if (window.turnstile && f._ts !== undefined) window.turnstile.reset(f._ts); });
+    });
+  });
+})();

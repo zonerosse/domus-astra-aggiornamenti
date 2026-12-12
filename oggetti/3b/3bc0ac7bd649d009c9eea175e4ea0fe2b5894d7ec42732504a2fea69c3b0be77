@@ -1,0 +1,7 @@
+/* Domus Astra · avviso in cima al sito, scritto dal titolare nell'area riservata */
+(function () {
+  fetch('/api/avviso').then(function (r) { return r.json(); }).then(function (a) {
+    if (!a || !a.testo) return; var d = document.createElement('div'); d.className = 'sv-avviso'; d.setAttribute('role', 'status');
+    d.textContent = a.testo; document.body.insertBefore(d, document.body.firstChild);
+  }).catch(function () {});
+})();

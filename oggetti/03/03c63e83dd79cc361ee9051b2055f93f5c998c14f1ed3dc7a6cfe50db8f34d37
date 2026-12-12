@@ -1,0 +1,45 @@
+{
+  "routes": [
+    {
+      "routePath": "/api/admin/:cosa*",
+      "mountPath": "/api/admin",
+      "method": "",
+      "module": [
+        "api/admin/[[cosa]].js:onRequest"
+      ]
+    },
+    {
+      "routePath": "/api/avviso",
+      "mountPath": "/api",
+      "method": "GET",
+      "module": [
+        "api/avviso.js:onRequestGet"
+      ]
+    },
+    {
+      "routePath": "/api/contatto",
+      "mountPath": "/api",
+      "method": "POST",
+      "module": [
+        "api/contatto.js:onRequestPost"
+      ]
+    },
+    {
+      "routePath": "/api/iscrizione",
+      "mountPath": "/api",
+      "method": "POST",
+      "module": [
+        "api/iscrizione.js:onRequestPost"
+      ]
+    },
+    {
+      "routePath": "/api/visita",
+      "mountPath": "/api",
+      "method": "POST",
+      "module": [
+        "api/visita.js:onRequestPost"
+      ]
+    }
+  ],
+  "baseURL": "/"
+}

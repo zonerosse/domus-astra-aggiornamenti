@@ -1,0 +1,73 @@
+/* Domus Astra · area riservata dei Servizi del sito (anteprima 137) */
+(function () {
+  var $ = function (s) { return document.querySelector(s); }, V = $('#vista'), stato = null;
+  var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
+  var api = function (u, d) { return fetch('/api/admin/' + u, d ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(d) } : {}).then(function (r) { return r.json(); }); };
+  var quando = function (t) { var d = new Date(t), o = new Date(); var g = d.toDateString() === o.toDateString() ? 'oggi' : d.toDateString() === new Date(o - 864e5).toDateString() ? 'ieri' : d.toLocaleDateString('it-IT'); return g + ' ' + d.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' }); };
+  var SCHEDE = [['messaggi', 'Messaggi', 'contatti'], ['visite', 'Visite', 'visite'], ['iscritti', 'Iscritti alle novità', 'novita'], ['avviso', 'Avviso sul sito', 'avviso']];
+  function schede(att) {
+    var t = $('#tab'); t.innerHTML = '';
+    SCHEDE.filter(function (s) { return stato.servizi[s[2]]; }).forEach(function (s) {
+      var b = document.createElement('button'); b.textContent = s[1]; b.className = s[0] === att ? 'on' : ''; b.onclick = function () { apri(s[0]); }; t.appendChild(b);
+    });
+  }
+  function apri(k) { schede(k); location.hash = k; V.innerHTML = '<p class="ad-n">Carico…</p>'; ({ messaggi: messaggi, visite: visite, iscritti: iscritti, avviso: avviso })[k](); }
+  function messaggi() {
+    api('messaggi').then(function (j) {
+      var m = j.messaggi || []; if (!m.length) { V.innerHTML = '<p class="ad-n">Ancora nessun messaggio. Quando qualcuno scrive dal modulo contatti del sito, lo trovi qui.</p>'; return; }
+      V.innerHTML = m.map(function (x) {
+        var r = x.recapito || '', tel = r.replace(/[^\d+]/g, ''), mail = /@/.test(r);
+        var az = (mail ? '<a href="mailto:' + esc(r) + '">Rispondi per email</a>' : tel.length >= 8 ? '<a href="https://wa.me/' + esc(tel.replace(/^\+/, '').replace(/^(?=3)/, '39')) + '" target="_blank" rel="noopener">Rispondi su WhatsApp</a><a href="tel:' + esc(tel) + '">Chiama</a>' : '')
+          + '<button data-l="' + x.id + '">' + (x.letto ? 'Segna come nuovo' : 'Segna come letto') + '</button><button data-e="' + x.id + '">Elimina</button>';
+        return '<div class="msg' + (x.letto ? '' : ' nuovo') + '"><div class="h"><b>' + esc(x.nome) + '</b>' + (x.letto ? '' : '<span class="nv">NUOVO</span>') + '<small>' + quando(x.quando) + '</small></div><div class="rec">' + esc(r) + (x.pagina ? ' · dalla pagina ' + esc(x.pagina) : '') + '</div><p>' + esc(x.testo) + '</p><div class="az">' + az + '</div></div>';
+      }).join('');
+      V.querySelectorAll('[data-l]').forEach(function (b) { b.onclick = function () { var x = m.find(function (y) { return y.id == b.dataset.l; }); api('messaggi', { azione: 'letto', id: x.id, letto: !x.letto }).then(messaggi); }; });
+      V.querySelectorAll('[data-e]').forEach(function (b) { b.onclick = function () { if (confirm('Elimini questo messaggio? Non si recupera.')) api('messaggi', { azione: 'elimina', id: +b.dataset.e }).then(messaggi); }; });
+    });
+  }
+  var giorni = 30;
+  function visite() {
+    api('visite?giorni=' + giorni).then(function (j) {
+      var r = j.righe || [], tot = 0, mob = 0, cl = { tel: 0, wa: 0, mail: 0 }, pag = {}, da = {}, gg = {};
+      r.forEach(function (x) { var k = x.chiave, n = x.n;
+        if (k === 'tot') { tot += n; gg[x.giorno] = (gg[x.giorno] || 0) + n; } else if (k === 'mob') mob += n; else if (k.indexOf('c:') === 0) cl[k.slice(2)] += n;
+        else if (k.indexOf('p:') === 0) pag[k.slice(2)] = (pag[k.slice(2)] || 0) + n; else if (k.indexOf('d:') === 0) da[k.slice(2)] = (da[k.slice(2)] || 0) + n; });
+      var gs = []; for (var i = giorni - 1; i >= 0; i--) { var d = new Date(Date.now() - i * 864e5); gs.push(gg[d.toLocaleDateString('sv-SE', { timeZone: 'Europe/Rome' })] || 0); }
+      var mx = Math.max.apply(null, gs.concat(1));
+      var top = function (o) { return Object.keys(o).sort(function (a, b) { return o[b] - o[a]; }).slice(0, 10).map(function (k) { return '<li><span>' + esc(k === '/' ? 'Home' : decodeURIComponent(k)) + '</span><b>' + o[k] + '</b></li>'; }).join('') || '<li><span class="ad-n">Ancora niente</span></li>'; };
+      V.innerHTML = '<div class="sc">' + [7, 30, 90].map(function (g) { return '<button data-g="' + g + '" class="' + (g === giorni ? 'on' : '') + '">Ultimi ' + g + ' giorni</button>'; }).join('') + '</div>'
+        + '<div class="num"><div><b>' + tot + '</b><small>pagine viste</small></div><div><b>' + (tot ? Math.round(mob * 100 / tot) : 0) + '%</b><small>dal telefono</small></div><div><b>' + (da.Google || 0) + '</b><small>arrivate da Google</small></div><div><b>' + (cl.tel + cl.wa + cl.mail) + '</b><small>tocchi su Chiama, WhatsApp ed email</small></div></div>'
+        + '<div class="bar" title="Pagine viste giorno per giorno">' + gs.map(function (n) { return '<i style="height:' + Math.round(n * 100 / mx) + '%" title="' + n + '"></i>'; }).join('') + '</div>'
+        + '<div class="lst"><div><h4>Pagine più viste</h4><ul>' + top(pag) + '</ul></div><div><h4>Da dove arrivano</h4><ul>' + top(da) + '</ul></div></div>'
+        + '<p class="ad-n">Senza cookie e senza indirizzi IP: si contano le pagine viste, non le persone. I programmi automatici (motori di ricerca, anteprime dei link) non si contano.</p>';
+      V.querySelectorAll('[data-g]').forEach(function (b) { b.onclick = function () { giorni = +b.dataset.g; visite(); }; });
+    });
+  }
+  function iscritti() {
+    api('iscritti').then(function (j) {
+      var x = j.iscritti || [];
+      V.innerHTML = '<p>' + x.length + ' iscritti alle novità. <a href="/api/admin/iscritti?csv=1">Scarica l’elenco (file per Excel)</a></p>'
+        + (x.length ? '<table><tr><th>Email</th><th>Nome</th><th>Iscritto il</th><th></th></tr>' + x.map(function (i) { return '<tr><td>' + esc(i.email) + '</td><td>' + esc(i.nome) + '</td><td>' + new Date(i.quando).toLocaleDateString('it-IT') + '</td><td><div class="az"><button data-t="' + esc(i.email) + '">Togli</button></div></td></tr>'; }).join('') + '</table>' : '<p class="ad-n">Ancora nessuno.</p>');
+      V.querySelectorAll('[data-t]').forEach(function (b) { b.onclick = function () { if (confirm('Togli ' + b.dataset.t + ' dall’elenco?')) api('iscritti', { email: b.dataset.t }).then(iscritti); }; });
+    });
+  }
+  function avviso() {
+    api('avviso').then(function (j) {
+      var a = j.avviso || {};
+      V.innerHTML = '<div class="form"><label>Avviso in cima a tutte le pagine del sito<textarea id="avT" rows="3" maxlength="300" placeholder="Esempio: chiusi per ferie dal 10 al 20 agosto">' + esc(a.testo) + '</textarea></label>'
+        + '<label>Fino al giorno <small>(dopo sparisce da solo; vuoto = finché non lo togli)</small><input id="avF" type="date" value="' + esc(a.fino) + '"></label>'
+        + '<div class="az"><button class="bt" id="avS">Salva l’avviso</button><button id="avX">Togli l’avviso</button></div><p id="avE" class="ok"></p>'
+        + '<p class="ad-n">Si vede sul sito entro un minuto, senza rimettere online le pagine.</p></div>';
+      var salva = function (t, f) { $('#avS').disabled = true; api('avviso', { testo: t, fino: f }).then(function () { $('#avE').textContent = t ? '✓ Avviso salvato.' : '✓ Avviso tolto.'; $('#avS').disabled = false; if (!t) { $('#avT').value = ''; $('#avF').value = ''; } }); };
+      $('#avS').onclick = function () { salva($('#avT').value.trim(), $('#avF').value); };
+      $('#avX').onclick = function () { salva('', ''); };
+    });
+  }
+  api('stato').then(function (j) {
+    if (!j.ok) { V.innerHTML = '<p>Non sei entrato con l’email del titolare.</p>'; return; }
+    stato = j; $('#chi').textContent = j.chi;
+    var k = location.hash.slice(1); var att = SCHEDE.filter(function (s) { return stato.servizi[s[2]]; });
+    if (!att.length) { V.innerHTML = '<p class="ad-n">Nessun servizio acceso: accendili in Domus Astra, in «Metti online».</p>'; return; }
+    apri(att.some(function (s) { return s[0] === k; }) ? k : att[0][0]);
+  }).catch(function () { V.innerHTML = '<p>L’area riservata non risponde. Riprova tra poco.</p>'; });
+})();

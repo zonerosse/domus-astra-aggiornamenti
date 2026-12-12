@@ -1,0 +1,18 @@
+/* Domus Astra · il sito come app sul telefono: icona «Installa l'app» in basso a sinistra, solo sui telefoni */
+(function () {
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(function () {});
+  var tel = /android|iphone|ipod/i.test(navigator.userAgent), ios = /iphone|ipod/i.test(navigator.userAgent);
+  var giaApp = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+  if (!tel || giaApp) return; try { if (localStorage.getItem('sv-app-no')) return; } catch (e) {}
+  var chiesto = null; window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); chiesto = e; });
+  var ic = document.querySelector('link[rel=apple-touch-icon]'), b = document.createElement('button');
+  b.type = 'button'; b.className = 'sv-app'; b.innerHTML = (ic ? '<img src="' + ic.href + '" alt="">' : '') + '<span>Installa l’app</span><i aria-label="Chiudi">×</i>';
+  document.body.appendChild(b);
+  b.addEventListener('click', function (e) {
+    if (e.target.tagName === 'I') { b.remove(); try { localStorage.setItem('sv-app-no', '1'); } catch (x) {} return; }
+    if (chiesto) { chiesto.prompt(); chiesto.userChoice.then(function () { b.remove(); }); return; }
+    var p = document.createElement('div'); p.className = 'sv-app-p';
+    p.innerHTML = '<b>Metti il sito sulla schermata</b>' + (ios ? 'Tocca il tasto Condividi (il quadrato con la freccia), poi «Aggiungi alla schermata Home».' : 'Tocca i tre puntini in alto a destra, poi «Installa app» o «Aggiungi a schermata Home».') + '<button type="button">Ho capito</button>';
+    document.body.appendChild(p); p.querySelector('button').onclick = function () { p.remove(); };
+  });
+})();

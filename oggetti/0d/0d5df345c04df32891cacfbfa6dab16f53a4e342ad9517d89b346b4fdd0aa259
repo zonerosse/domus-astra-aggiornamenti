@@ -1,0 +1,12 @@
+{
+ "nome": "Servizi del sito",
+ "base": true,
+ "riservata": [
+  "/admin",
+  "/api/admin"
+ ],
+ "kv": false,
+ "d1": true,
+ "turnstile": "DOMUS_TS_SITEKEY",
+ "compatibilita": "2026-11-10"
+}
