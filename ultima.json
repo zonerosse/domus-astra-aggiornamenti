@@ -1,5 +1,5 @@
 {
- "versione": "0.1.78",
- "note": "Punteggi come PageSpeed con Navigazione agentica",
- "file": "versioni/0.1.78.json"
+ "versione": "0.1.79",
+ "note": "Spunta verde sulla voce migliore nei confronti; contrasto più leggibile nei punteggi PageSpeed",
+ "file": "versioni/0.1.79.json"
 }
