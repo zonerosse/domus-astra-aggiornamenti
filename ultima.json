@@ -1,5 +1,5 @@
 {
- "versione": "0.1.70",
- "note": "La tastiera non si blocca più dopo le finestrelle di conferma o la scelta di un file: si può scrivere subito nelle caselle",
- "file": "versioni/0.1.70.json"
+ "versione": "0.1.71",
+ "note": "Foto più leggere da sole quando metti online",
+ "file": "versioni/0.1.71.json"
 }
