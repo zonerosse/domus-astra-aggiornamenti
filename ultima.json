@@ -1,5 +1,5 @@
 {
- "versione": "0.1.66",
- "note": "La finestra «Metti online» scorre quando è più alta dello schermo",
- "file": "versioni/0.1.66.json"
+ "versione": "0.1.67",
+ "note": "Servizi del sito: area privata con le statistiche delle visite, solo per chi amministra",
+ "file": "versioni/0.1.67.json"
 }
