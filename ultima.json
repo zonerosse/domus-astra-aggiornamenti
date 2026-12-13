@@ -1,5 +1,5 @@
 {
- "versione": "0.1.82",
- "note": "Effetti nuovi, stili Editoriale, Bento e Vetro, colori pronti, blocchi Schede che si impilano e Galleria che va di lato",
- "file": "versioni/0.1.82.json"
+ "versione": "0.1.83",
+ "note": "Aspetto del blocco (spazi, larghezza, testi, foto di sfondo, angoli, ombra) e blocco Sezione libera",
+ "file": "versioni/0.1.83.json"
 }
