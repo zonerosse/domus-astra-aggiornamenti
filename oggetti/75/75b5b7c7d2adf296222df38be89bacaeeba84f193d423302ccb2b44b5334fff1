@@ -1,0 +1,17 @@
+{
+ "version": 1,
+ "include": [
+  "/*"
+ ],
+ "exclude": [
+  "/foto/*",
+  "/caratteri/*",
+  "/js/*",
+  "/icone/*",
+  "/admin/*",
+  "/favicon.svg",
+  "/sw.js",
+  "/robots.txt",
+  "/llms.txt"
+ ]
+}
