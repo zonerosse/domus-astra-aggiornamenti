@@ -1,5 +1,5 @@
 {
- "versione": "0.1.97",
- "note": "Negozio con carrello: prodotti, carrello, pagamento con carta (Stripe), PayPal o al ritiro, ordini nell'area riservata",
- "file": "versioni/0.1.97.json"
+ "versione": "0.1.98",
+ "note": "Negozio: bottone «Carrello» sempre leggibile",
+ "file": "versioni/0.1.98.json"
 }
