@@ -1,0 +1,52 @@
+/* Domus Astra · Negozio (anteprima 163): la cassa del carrello (controllo antispam, ordine al server del sito, pagamento
+   su Stripe o PayPal) e la pagina «Ordine ricevuto». Il carrello e i conti li fa lo script della pagina (window.NG). */
+(function () {
+  var eu = function (c) { return '€ ' + (c / 100).toLocaleString('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };
+  var F = document.querySelector('form[data-ng-cassa]:not([data-ng-wa])');
+  if (F) {
+    var CHIAVE = 'DOMUS_TS_SITEKEY', c = F.querySelector('.sv-ts'), m = F.querySelector('.sv-esito'), b = F.querySelector('[data-ng-vai]');
+    window.svNgTs = function () { if (c && window.turnstile) F._ts = window.turnstile.render(c, { sitekey: CHIAVE, language: 'it' }); };
+    var s = document.createElement('script'); s.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit&onload=svNgTs'; s.async = true; document.head.appendChild(s);
+    if (/[?&]annullato=1/.test(location.search) && m) { m.textContent = 'Pagamento annullato: il carrello è ancora qui, puoi riprovare.'; m.className = 'sv-esito no'; }
+    var testo = function () { var p = F.querySelector('input[name=pag]:checked'); if (b) b.textContent = p && p.value === 'posto' ? 'Conferma l’ordine' : 'Vai al pagamento'; };
+    F.addEventListener('change', testo); testo();
+    F.addEventListener('submit', function (e) {
+      e.preventDefault(); if (!window.NG) return;
+      var k = NG.conti(); if (!k.righe.length) return;
+      var d = {}; new FormData(F).forEach(function (v, x) { d[x] = v; });
+      d.cond = !!F.querySelector('input[name=cond]:checked'); d.righe = NG.carrello();
+      d.ts = window.turnstile && F._ts !== undefined ? window.turnstile.getResponse(F._ts) : '';
+      if (!d.ts) { m.textContent = 'Aspetta un attimo il controllo antispam, poi riprova.'; m.className = 'sv-esito no'; return; }
+      b.disabled = true; var t = b.textContent; b.textContent = 'Un momento…'; m.textContent = ''; m.className = 'sv-esito';
+      fetch('/api/negozio/ordine', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(d) })
+        .then(function (r) { return r.json().catch(function () { return {}; }); })
+        .then(function (j) {
+          if (j.ok && j.url) { try { sessionStorage.setItem('ng-ultimo', '1'); } catch (x) {} location.href = j.url; return; }
+          m.textContent = 'Non è partito: ' + (j.errore || 'riprova tra poco') + '.'; m.className = 'sv-esito no'; b.disabled = false; b.textContent = t;
+          if (window.turnstile && F._ts !== undefined) window.turnstile.reset(F._ts);
+        })
+        .catch(function () { m.textContent = 'Non è partito: controlla la connessione e riprova.'; m.className = 'sv-esito no'; b.disabled = false; b.textContent = t; });
+    });
+  }
+  /* pagina «Ordine ricevuto»: com'è l'ordine; se è pagato (o si paga al ritiro) il carrello si svuota */
+  var O = document.querySelector('[data-ng-ordine]'); if (!O) return;
+  var q = new URLSearchParams(location.search), n = q.get('n'), sess = q.get('s') || ''; if (!n) return;
+  var T = O.querySelector('[data-ng-ot]'), M = O.querySelector('[data-ng-om]'), D = O.querySelector('[data-ng-od]'), giri = 0;
+  var svuota = function () { try { localStorage.removeItem('ng-car'); } catch (x) {} var p = document.querySelector('.ng-pill'); if (p) p.remove(); };
+  (function guarda() {
+    fetch('/api/negozio/stato?n=' + encodeURIComponent(n) + '&s=' + encodeURIComponent(sess), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
+      if (!j.ok) { T.textContent = 'Ordine non trovato'; M.textContent = 'Controlla il link oppure contattaci.'; return; }
+      var o = j.ordine;
+      if (o.stato === 'attesa') { if (giri++ < 5) { M.textContent = 'Aspetto la conferma del pagamento…'; setTimeout(guarda, 2500); return; }
+        T.textContent = 'Pagamento non ancora confermato'; M.textContent = 'Se hai pagato, la conferma arriva tra poco: ti scriviamo noi. Se hai annullato, il carrello è ancora qui.'; }
+      else if (o.stato === 'annullato' || o.stato === 'errore') { T.textContent = 'Ordine non completato'; M.textContent = 'Il pagamento non è andato a buon fine. Puoi riprovare dal carrello.'; }
+      else { svuota(); T.textContent = 'Grazie, ordine ricevuto'; M.textContent = o.pagamento === 'posto' ? 'Ti avvisiamo quando è pronto: paghi al ritiro.' : (o.consegna === 'spedizione' ? 'Pagamento ricevuto. Ti avvisiamo quando lo spediamo.' : 'Pagamento ricevuto. Ti avvisiamo quando è pronto per il ritiro.'); }
+      D.className = 'ng-od'; D.innerHTML = '';
+      var add = function (a, b) { var p = document.createElement('p'); p.textContent = a + (b ? ' ' + b : ''); D.appendChild(p); };
+      add('Ordine n.', o.numero);
+      o.righe.forEach(function (r) { add(r.q + ' × ' + r.nome, eu(r.prezzo * r.q)); });
+      if (o.spedizione) add('Spedizione', eu(o.spedizione));
+      add('Totale', eu(o.totale));
+    }).catch(function () { M.textContent = 'Non riesco a controllare l’ordine adesso: riprova tra poco.'; });
+  })();
+})();

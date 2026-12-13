@@ -1,5 +1,5 @@
 {
- "versione": "0.1.96",
- "note": "«Per la tua attività» solo quando il sito usa almeno due blocchi di quell'attività",
- "file": "versioni/0.1.96.json"
+ "versione": "0.1.97",
+ "note": "Negozio con carrello: prodotti, carrello, pagamento con carta (Stripe), PayPal o al ritiro, ordini nell'area riservata",
+ "file": "versioni/0.1.97.json"
 }
