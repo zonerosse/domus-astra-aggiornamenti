@@ -1,5 +1,5 @@
 {
- "versione": "0.1.95",
- "note": "Stili nuovi anche in «Vedi il sito» e nella scelta dello stile del sito nuovo",
- "file": "versioni/0.1.95.json"
+ "versione": "0.1.96",
+ "note": "«Per la tua attività» solo quando il sito usa almeno due blocchi di quell'attività",
+ "file": "versioni/0.1.96.json"
 }
