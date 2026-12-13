@@ -1,0 +1,13 @@
+{
+ "version": 1,
+ "include": [
+  "/api/admin/*",
+  "/api/avviso",
+  "/api/contatto",
+  "/api/iscrizione",
+  "/api/modifiche/*",
+  "/api/prenota",
+  "/api/visita"
+ ],
+ "exclude": []
+}
