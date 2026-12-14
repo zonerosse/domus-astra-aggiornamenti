@@ -1,5 +1,5 @@
 {
- "versione": "0.1.99",
- "note": "PageSpeed 100 sui modelli; impaginazioni che cambiano davvero; Sottosopra con un tasto per ogni voce",
- "file": "versioni/0.1.99.json"
+ "versione": "0.1.100",
+ "note": "Testi più lunghi in tutti i modelli; prima foto subito visibile nelle pagine senza foto in testata; fonti automatiche solo da enti e istituzioni",
+ "file": "versioni/0.1.100.json"
 }
