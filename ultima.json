@@ -1,5 +1,5 @@
 {
- "versione": "0.1.115",
- "note": "Ospitalità e turismo: 11 siti di partenza tutti diversi, da 5 a 7 pagine. «Aggiorna con l'IA» dall'elenco apre Racconta di più nell'editor, per tutti i siti. Menu trasparenti e tono Sera più leggibili.",
- "file": "versioni/0.1.115.json"
+ "versione": "0.1.116",
+ "note": "Nuovo sito di partenza: Gestione case vacanza (7 pagine). Titoli in corsivo annunciati subito: niente spostamenti della pagina mentre si carica.",
+ "file": "versioni/0.1.116.json"
 }
