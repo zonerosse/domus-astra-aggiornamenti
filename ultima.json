@@ -1,5 +1,5 @@
 {
- "versione": "0.1.102",
- "note": "Descrizione per Google delle pagine dei prodotti della lunghezza giusta",
- "file": "versioni/0.1.102.json"
+ "versione": "0.1.103",
+ "note": "Fonti con il collegamento anche con le modifiche dal telefono; Blog vuoto fuori da Google; fonti di Wikipedia solo se parlano della pagina",
+ "file": "versioni/0.1.103.json"
 }
