@@ -1,5 +1,5 @@
 {
- "versione": "0.1.118",
- "note": "Racconta di più: legge tutto quello che scrivi e mette anche foto a tema al posto di quelle del sito di partenza. Anche i siti fatti dalla descrizione ricevono le foto a tema.",
- "file": "versioni/0.1.118.json"
+ "versione": "0.1.119",
+ "note": "Foto del sito: nuovo bottone «Trova sul web» con foto libere già cercate sul tuo argomento. Le foto a tema ora arrivano da Pixabay.",
+ "file": "versioni/0.1.119.json"
 }
