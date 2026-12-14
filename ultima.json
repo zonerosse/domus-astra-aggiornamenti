@@ -1,5 +1,5 @@
 {
- "versione": "0.1.100",
- "note": "Testi più lunghi in tutti i modelli; prima foto subito visibile nelle pagine senza foto in testata; fonti automatiche solo da enti e istituzioni",
- "file": "versioni/0.1.100.json"
+ "versione": "0.1.101",
+ "note": "Nuovo blocco Bottone; foto tagliate e della misura giusta per riquadro (niente più «Migliora il caricamento delle immagini»)",
+ "file": "versioni/0.1.101.json"
 }
