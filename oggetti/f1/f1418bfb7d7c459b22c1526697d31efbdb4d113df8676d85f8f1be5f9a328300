@@ -1,0 +1,455 @@
+const url = require('url');
+/* Pubblicazione vera dei siti da Domus Astra: Cloudflare Pages, Netlify o uno spazio web via FTP.
+   La pagina del programma prepara i file del sito (src/lib/esporta.tsx di Opus) e li passa qui; qui si leggono i byte
+   delle foto, si controlla cosa è cambiato e si manda online solo quello. Le chiavi d'accesso (token Cloudflare e
+   Netlify, password FTP) restano solo su questo PC, cifrate da Windows (safeStorage = DPAPI dell'utente). */
+const { app, ipcMain, safeStorage, net, BrowserWindow } = require('electron');
+const path = require('path'), fs = require('fs'), crypto = require('crypto');
+const { blake3 } = require('@noble/hashes/blake3');
+const ftp = require('basic-ftp');
+const { Readable } = require('stream');
+
+const CF = 'https://api.cloudflare.com/client/v4';
+const NL = 'https://api.netlify.com/api/v1';
+const TIPI = { html: 'text/html; charset=utf-8', css: 'text/css', js: 'application/javascript', json: 'application/json', xml: 'application/xml', txt: 'text/plain; charset=utf-8',
+  webp: 'image/webp', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', gif: 'image/gif', svg: 'image/svg+xml', avif: 'image/avif', ico: 'image/x-icon' };
+const tipo = (p) => TIPI[path.extname(p).slice(1).toLowerCase()] || 'application/octet-stream';
+
+/* ---- chiavi d'accesso, cifrate da Windows ---- */
+const fileChiavi = () => path.join(app.getPath('userData'), 'chiavi.json');
+function leggiChiavi() { try { return JSON.parse(fs.readFileSync(fileChiavi(), 'utf8')); } catch { return {}; } }
+function salvaChiave(id, valore) {
+  const c = leggiChiavi();
+  if (valore == null) delete c[id]; else c[id] = safeStorage.isEncryptionAvailable() ? 'c:' + safeStorage.encryptString(valore).toString('base64') : 'p:' + Buffer.from(valore).toString('base64');
+  fs.writeFileSync(fileChiavi(), JSON.stringify(c));
+}
+function chiave(id) {
+  const v = leggiChiavi()[id]; if (!v) return '';
+  return v.startsWith('c:') ? safeStorage.decryptString(Buffer.from(v.slice(2), 'base64')) : Buffer.from(v.slice(2), 'base64').toString();
+}
+
+/* ---- i byte di ogni file del sito ---- */
+function byteDi(f, cartellaApp) {
+  if (f.testo != null) return Buffer.from(f.testo, 'utf8');
+  const s = String(f.src || '');
+  const m = s.match(/^data:[^;,]*(;base64)?,(.*)$/s);
+  if (m) return m[1] ? Buffer.from(m[2], 'base64') : Buffer.from(decodeURIComponent(m[2]));
+  /* nel programma le foto dei modelli hanno un indirizzo file:///…/assets/…: si legge il file vero, solo dentro la cartella del programma */
+  const p = /^file:/i.test(s) ? url.fileURLToPath(s.split('?')[0]) : path.join(cartellaApp, decodeURIComponent(s.replace(/^\.?\//, '').split('?')[0]));
+  const dentro = (a, b) => { const x = path.resolve(a), y = path.resolve(b) + path.sep; return process.platform === 'win32' ? x.toLowerCase().startsWith(y.toLowerCase()) : x.startsWith(y); };
+  if (!dentro(p, cartellaApp)) throw new Error('foto non valida');
+  return fs.readFileSync(p);
+}
+
+/* Se la rete cambia o cade un attimo (hotspot del telefono: ERR_NETWORK_CHANGED, 14/12/2026) riprova da solo,
+   aspettando sempre di più: 2, 4, 8, 15 e 30 secondi. Le richieste sono sicure da ripetere (i file vanno per impronta). */
+const RETE = /ERR_NETWORK_CHANGED|ERR_INTERNET_DISCONNECTED|ERR_CONNECTION_(RESET|CLOSED|ABORTED|REFUSED|TIMED_OUT)|ERR_NAME_NOT_RESOLVED|ERR_ADDRESS_UNREACHABLE|ERR_TIMED_OUT|ERR_HTTP2|ERR_QUIC|ERR_SSL_PROTOCOL|ERR_NETWORK_IO_SUSPENDED|ECONNRESET|ETIMEDOUT|EAI_AGAIN|fetch failed|socket hang up/i;
+const ATTESE = [2, 4, 8, 15, 30];
+async function richiesta(url, opz = {}) {
+  for (let i = 0; ; i++) {
+    try {
+      const r = await net.fetch(url, opz);
+      if ((r.status === 429 || r.status >= 502) && i < ATTESE.length) { await r.text().catch(() => {}); await new Promise((ok) => setTimeout(ok, ATTESE[i] * 1000)); continue; }
+      const testo = await r.text(); let j = null; try { j = JSON.parse(testo); } catch {}
+      return { ok: r.ok, status: r.status, j, testo };
+    } catch (e) {
+      if (i >= ATTESE.length || !RETE.test(String(e && (e.message || e)))) throw e;
+      await new Promise((ok) => setTimeout(ok, ATTESE[i] * 1000));
+    }
+  }
+}
+const errCF = (r) => (r.j && r.j.errors && r.j.errors[0] && r.j.errors[0].message) || ('risposta ' + r.status);
+const nomeProgetto = (s) => String(s || 'sito').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 50) || 'sito';
+
+/* ================= Cloudflare Pages (caricamento diretto, come fa wrangler) ================= */
+async function cfProva(token, contoAMano) {
+  const h = { authorization: 'Bearer ' + token };
+  const v = await richiesta(CF + '/user/tokens/verify', { headers: h });
+  if (!v.ok || !v.j?.success) throw new Error('la chiave di Cloudflare non è valida (' + errCF(v) + ')');
+  const a = await richiesta(CF + '/accounts?per_page=50', { headers: h });
+  let conti = (a.j?.result || []).map((x) => ({ id: x.id, nome: x.name }));
+  /* Le chiavi nuove di Cloudflare (cfut_, 2026) con il solo permesso Pages non vedono l'elenco degli account:
+     si prova con le iscrizioni, poi con l'ID dell'account scritto dalla persona. */
+  if (!conti.length) { const m = await richiesta(CF + '/memberships?per_page=50', { headers: h }); conti = (m.j?.result || []).map((x) => x.account).filter(Boolean).map((x) => ({ id: x.id, nome: x.name })); }
+  if (!conti.length && contoAMano) {
+    const id = String(contoAMano).trim().replace(/^.*dash\.cloudflare\.com\//, '').split(/[/?#\s]/)[0];
+    const t = await richiesta(`${CF}/accounts/${id}/pages/projects?per_page=1`, { headers: h });
+    if (t.ok && t.j?.success) conti = [{ id, nome: 'il tuo account Cloudflare' }];
+    else throw new Error("con questo ID dell'account la chiave non funziona: controlla di averlo copiato tutto (" + errCF(t) + ')');
+  }
+  if (!conti.length) { const e = new Error("la chiave è giusta, ma Cloudflare non mi dice qual è il tuo account: copia qui sotto l'ID dell'account"); e.serveId = true; throw e; }
+  return { conti };
+}
+/* ================= Servizi del sito (anteprima 129, 12/12/2026) =================
+   Un sito può avere nella sua cartella la sottocartella «servizi» (server, area riservata, archivio dei dati):
+   la prepara chi fa il sito, il programma non contiene nessun servizio. Con Cloudflare si manda tutto insieme alle pagine. */
+const cartellaServizi = (BASE, idSito) => path.join(BASE, idSito, 'servizi');
+function leggiServizi(BASE, idSito) {
+  try { const d = cartellaServizi(BASE, idSito); const s = JSON.parse(fs.readFileSync(path.join(d, 'servizi.json'), 'utf8'));
+    return fs.existsSync(path.join(d, '_worker.bundle')) ? { ...s, cartella: d } : null; } catch { return null; }
+}
+/* Servizi del sito per tutti (anteprima 137): il pacchetto dentro il programma (app/servizi-base), acceso dagli interruttori
+   di «Metti online». sw = { contatti, visite, novita, avviso, app, admin, nome, colore, icone: [{ percorso, b64 }] } */
+function pacchettoBase(cartellaApp, sw) {
+  const d = path.join(cartellaApp, 'servizi-base');
+  try { const s = JSON.parse(fs.readFileSync(path.join(d, 'servizi.json'), 'utf8')); if (!fs.existsSync(path.join(d, '_worker.bundle'))) return null;
+    const si = (k) => (sw[k] ? '1' : '0');
+    const colore = /^#[0-9a-f]{6}$/i.test(String(sw.colore || '')) ? sw.colore : '#1f2937';
+    const script = [sw.visite && '/js/sv-visite.js', (sw.contatti || sw.novita) && '/js/sv-moduli.js', sw.avviso && '/js/sv-avviso.js', sw.app && '/js/sv-app.js', sw.prenota && '/js/sv-prenota.js', sw.negozio && '/js/sv-negozio.js'].filter(Boolean);
+    /* lo stile dei servizi dentro la pagina: un file a parte bloccava il primo disegno (PageSpeed «Richieste di blocco del rendering») */
+    let svCss = ''; try { svCss = fs.readFileSync(path.join(d, 'statici', 'js', 'sv.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/\s+/g, ' ').replace(/<\//g, ''); } catch {}
+    const testa = (svCss ? '<style>' + svCss + '</style>' : '<link rel="stylesheet" href="/js/sv.css">') + (sw.app ? `<link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/icone/app-180.png"><meta name="theme-color" content="${colore}">` : '');
+    const extra = [];
+    if (sw.app) {
+      const nome = String(sw.nome || 'Il sito').replace(/[\u0000-\u001f]/g, '').slice(0, 60);
+      extra.push({ percorso: 'manifest.webmanifest', byte: Buffer.from(JSON.stringify({ name: nome, short_name: nome.slice(0, 20), start_url: '/', scope: '/', display: 'standalone', background_color: '#ffffff', theme_color: colore,
+        icons: [{ src: '/icone/app-192.png', sizes: '192x192', type: 'image/png' }, { src: '/icone/app-512.png', sizes: '512x512', type: 'image/png' }, { src: '/icone/app-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' }] })) });
+      for (const ic of sw.icone || []) if (/^icone\/app-(180|192|512)\.png$/.test(ic.percorso) && typeof ic.b64 === 'string') extra.push({ percorso: ic.percorso, byte: Buffer.from(ic.b64, 'base64') });
+    }
+    /* modifiche dal telefono: il server passa anche sulle pagine (per mettere i testi nuovi), non solo su /api */
+    const rotte = sw.modifiche && fs.existsSync(path.join(d, '_routes-pagine.json')) ? '_routes-pagine.json' : '';
+    return { ...s, cartella: d, script, testa, extra, rotte, segreti: sw.segreti && typeof sw.segreti === 'object' ? sw.segreti : null, variabili: { SV_CONTATTI: si('contatti'), SV_VISITE: si('visite'), SV_NOVITA: si('novita'), SV_AVVISO: si('avviso'), SV_APP: si('app'), SV_PRENOTA: si('prenota'), SV_NEGOZIO: si('negozio'), SV_MODIFICHE: si('modifiche'), SITO_NOME: String(sw.nome || '').slice(0, 80) } };
+  } catch { return null; }
+}
+function staticiServizi(d) {
+  const out = []; const giro = (x, rel) => { for (const n of fs.readdirSync(x, { withFileTypes: true })) {
+    const p = path.join(x, n.name), r = rel ? rel + '/' + n.name : n.name;
+    if (n.isDirectory()) giro(p, r); else if (n.isFile()) out.push({ percorso: r, byte: fs.readFileSync(p) }); } };
+  const s = path.join(d, 'statici'); if (fs.existsSync(s)) giro(s, ''); return out;
+}
+/* la chiave ha i permessi dei servizi? archivio dei dati, area riservata (Access), controllo antispam (Turnstile) */
+async function cfProvaServizi(token, conto, base) {
+  const h = { authorization: 'Bearer ' + token }, A = `${CF}/accounts/${conto}`, mancano = [];
+  if (base) { const d1 = await richiesta(A + '/d1/database?per_page=1', { headers: h }); if (!d1.j?.success) mancano.push('database del sito'); }
+  const kv = await richiesta(A + '/storage/kv/namespaces?per_page=100', { headers: h }); if (!kv.j?.success) mancano.push('archivio dei dati');
+  const ap = await richiesta(A + '/access/apps?per_page=1', { headers: h }); if (!ap.j?.success) mancano.push('area riservata');
+  const og = await richiesta(A + '/access/organizations', { headers: h }); if (!og.j?.success) mancano.push('area riservata');
+  const ts = await richiesta(A + '/challenges/widgets?per_page=1', { headers: h }); if (!ts.j?.success) mancano.push('controllo antispam');
+  return { ok: !mancano.length, mancano: [...new Set(mancano)], archivi: kv.j?.success ? kv.j.result.map((x) => ({ id: x.id, titolo: x.title })) : [], zeroTrust: og.j?.success ? !!og.j.result?.auth_domain : true };
+}
+const EMAIL = /^[^\s@<>"',;]+@[^\s@<>"',;]+\.[a-z]{2,}$/i;
+async function cfServizi({ h, conto, progetto, sub, domini }, s, pac, di) {
+  const A = `${CF}/accounts/${conto}`, jh = { ...h, 'content-type': 'application/json' }, st = { ...(s.stato || {}) };
+  const admin = String(s.admin || '').trim().toLowerCase(), posta = String(s.posta || '').trim().toLowerCase();
+  const persone = String(s.persone || '').split(/[\n,;]+/).map((x) => x.trim()).filter(Boolean);
+  if (!EMAIL.test(admin)) throw new Error("scrivi bene l'email di chi amministra il sito (Impostazioni dei servizi)");
+  if (posta && !EMAIL.test(posta)) throw new Error("scrivi bene l'email che riceve le candidature (Impostazioni dei servizi)");
+  if (persone.length > 20 || persone.some((x) => !/^[\p{L}' .-]{1,30}$/u.test(x))) throw new Error('nelle persone dell’ufficio scrivi solo i nomi, uno per riga');
+  const errore = (m, r) => { const e = new Error(m + (r ? ': ' + errCF(r) : '')); e.stato = st; return e; };
+  /* 1. archivio dei dati (KV) per i servizi su misura; database D1 per i servizi del programma */
+  di('Collego l’archivio dei dati…', 0.03);
+  let kv = '', d1 = '';
+  if (pac.kv !== false) {
+  kv = s.archivio && s.archivio !== 'nuovo' ? String(s.archivio) : st.kv;
+  if (!/^[0-9a-f]{32}$/.test(kv || '')) kv = '';
+  if (kv) { const r = await richiesta(`${A}/storage/kv/namespaces/${kv}`, { headers: h }); if (!r.j?.success) { if (kv === st.kv) kv = ''; else throw errore("l'archivio dei dati scelto non c'è più nel tuo account Cloudflare", r); } }
+  if (!kv) {
+    const titolo = (progetto + '-dati').slice(0, 60);
+    let r = await richiesta(`${A}/storage/kv/namespaces`, { method: 'POST', headers: jh, body: JSON.stringify({ title: titolo }) });
+    if (r.j?.success) kv = r.j.result.id;
+    else { const l = await richiesta(`${A}/storage/kv/namespaces?per_page=100`, { headers: h }); kv = (l.j?.result || []).find((x) => x.title === titolo)?.id; }
+    if (!kv) throw errore('Cloudflare non ha creato l’archivio dei dati', r);
+    st.kv = kv;
+  }
+  }
+  if (pac.d1) {
+    d1 = /^[0-9a-f-]{36}$/.test(st.d1 || '') ? st.d1 : '';
+    if (d1) { const r = await richiesta(`${A}/d1/database/${d1}`, { headers: h }); if (!r.j?.success) d1 = ''; }
+    /* un database solo per tutti i siti dell'account (Paolo 35A, 13/12/2026: Cloudflare gratis ne dà al massimo 10);
+       ogni sito ha le sue tabelle con il prefisso SV_PREFISSO. I siti che hanno già un database loro lo tengono. */
+    if (!d1) { const nomeDb = 'domus-astra-siti';
+      let l = await richiesta(`${A}/d1/database?name=${encodeURIComponent(nomeDb)}`, { headers: h }); d1 = (l.j?.result || []).find((x) => x.name === nomeDb)?.uuid || '';
+      let r = null;
+      if (!d1) { r = await richiesta(`${A}/d1/database`, { method: 'POST', headers: jh, body: JSON.stringify({ name: nomeDb }) }); if (r.j?.success) d1 = r.j.result.uuid; }
+      /* limite pieno: si riusa un database già fatto da Domus Astra («<sito>-dati»); il suo sito tiene le sue tabelle, quello nuovo ha le sue con il prefisso */
+      if (!d1) { const t = await richiesta(`${A}/d1/database?per_page=100`, { headers: h }); d1 = (t.j?.result || []).find((x) => /-dati$/.test(x.name || ''))?.uuid || ''; }
+      if (!d1) { if (/limit/i.test(errCF(r || {}))) throw errore('il tuo account Cloudflare ha già 10 database, il massimo gratuito. Apri Cloudflare → Storage e database → D1 e cancella un database di un sito che non usi più, poi rimetti online: da adesso tutti i siti nuovi usano un database solo', r);
+        throw errore('Cloudflare non ha creato il database dei siti', r); }
+      st.d1 = d1; st.pref = ('s_' + String(progetto).toLowerCase().replace(/[^a-z0-9]+/g, '_').slice(0, 56) + '_'); }
+  }
+  /* 2. controllo antispam (Turnstile): una chiave del sito per questo sito */
+  di('Preparo l’area riservata…', 0.05);
+  const dom = [...new Set([sub, ...domini].filter(Boolean))];
+  let tsk = st.tsk, segreto = '';
+  if (tsk) { const w = await richiesta(`${A}/challenges/widgets/${encodeURIComponent(tsk)}`, { headers: h });
+    if (w.j?.success) { const d = w.j.result.domains || []; if (dom.some((x) => !d.includes(x))) await richiesta(`${A}/challenges/widgets/${encodeURIComponent(tsk)}`, { method: 'PUT', headers: jh, body: JSON.stringify({ name: w.j.result.name, mode: w.j.result.mode, domains: [...new Set([...d, ...dom])] }) }); }
+    else tsk = ''; }
+  if (!tsk) { const w = await richiesta(`${A}/challenges/widgets`, { method: 'POST', headers: jh, body: JSON.stringify({ name: ('Domus Astra ' + progetto).slice(0, 250), mode: 'managed', domains: dom }) });
+    if (!w.j?.success) throw errore('Cloudflare non ha preparato il controllo antispam', w);
+    tsk = w.j.result.sitekey; segreto = w.j.result.secret; st.tsk = tsk; }
+  /* 3. area riservata protetta da Cloudflare Access: entrano solo le email scritte qui */
+  const og = await richiesta(`${A}/access/organizations`, { headers: h });
+  const team = og.j?.result?.auth_domain;
+  if (!team) throw errore('per l’area riservata serve Cloudflare Zero Trust, gratis: in Cloudflare apri «Zero Trust», scegli il nome del team e il piano Free, poi rimetti online');
+  /* un'area protetta: criterio (chi entra) e applicazione Access (quali indirizzi); si rifanno uguali a ogni pubblicazione */
+  const proteggi = async (nome, percorsi, emails, kPol, kApp) => {
+    const pol = { name: (nome + ' ' + progetto).slice(0, 100), decision: 'allow', include: [...new Set(emails)].map((e) => ({ email: { email: e } })) };
+    let p = st[kPol] ? await richiesta(`${A}/access/policies/${st[kPol]}`, { method: 'PUT', headers: jh, body: JSON.stringify(pol) }) : null;
+    if (!p?.j?.success) { p = await richiesta(`${A}/access/policies`, { method: 'POST', headers: jh, body: JSON.stringify(pol) }); if (!p.j?.success) throw errore('Cloudflare non ha preparato l’accesso a «' + nome + '»', p); st[kPol] = p.j.result.id; }
+    const dest = []; for (const d of dom) for (const x of percorsi) dest.push({ type: 'public', uri: d + x });
+    const app = { name: (nome + ' ' + progetto).slice(0, 100), type: 'self_hosted', domain: dest[0].uri, destinations: dest, session_duration: '730h', app_launcher_visible: false, policies: [{ id: st[kPol], precedence: 1 }] };
+    let ap = st[kApp] ? await richiesta(`${A}/access/apps/${st[kApp]}`, { method: 'PUT', headers: jh, body: JSON.stringify(app) }) : null;
+    if (!ap?.j?.success) { ap = await richiesta(`${A}/access/apps`, { method: 'POST', headers: jh, body: JSON.stringify(app) }); if (!ap.j?.success) throw errore('Cloudflare non ha protetto «' + nome + '»', ap); st[kApp] = ap.j.result.id; }
+    return ap.j.result.aud;
+  };
+  const aud = await proteggi('Area riservata', pac.riservata || ['/admin'], [admin, posta].filter(Boolean), 'pol', 'app');
+  /* area privata (statistiche delle visite): entra solo chi amministra il sito */
+  const audMio = pac.privata ? await proteggi('Area privata', pac.privata, [admin], 'polMio', 'appMio') : '';
+  /* 4. impostazioni del progetto: archivio collegato e variabili (le altre variabili messe a mano restano) */
+  const v = (x) => ({ type: 'plain_text', value: String(x) });
+  const env = { ACCESS_TEAM: v(team), ACCESS_AUD: v(aud), SUPER_EMAIL: v(admin), PERSONE: v(persone.join('\n')), ...(posta ? { MAIL_TO: v(posta) } : {}), ...(audMio ? { MIO_EMAIL: v(admin), MIO_AUD: v(audMio) } : {}) };
+  for (const [k, x] of Object.entries(pac.variabili || {})) env[k] = v(x);
+  if (d1 && st.pref) env.SV_PREFISSO = v(st.pref);
+  if (segreto) env.TURNSTILE_SECRET = { type: 'secret_text', value: segreto };
+  /* negozio (anteprima 163): le chiavi di Stripe e PayPal scritte nel programma vanno solo nel progetto Cloudflare, come segreti;
+     si mandano quando sono nuove (il programma non le tiene), quelle già messe restano */
+  for (const [k, x] of Object.entries(pac.segreti || {})) if (/^(STRIPE_SECRET|PAYPAL_ID|PAYPAL_SECRET)$/.test(k) && typeof x === 'string' && x.trim()) env[k] = { type: 'secret_text', value: x.trim() };
+  if (pac.segreti && 'PAYPAL_PROVA' in pac.segreti) env.PAYPAL_PROVA = v(pac.segreti.PAYPAL_PROVA ? '1' : '0');
+  const pc = await richiesta(`${A}/pages/projects/${progetto}`, { method: 'PATCH', headers: jh, body: JSON.stringify({ deployment_configs: { production: {
+    ...(kv ? { kv_namespaces: { [pac.kv || 'DATI']: { namespace_id: kv } } } : {}), ...(d1 ? { d1_databases: { DB: { id: d1 } } } : {}), compatibility_date: pac.compatibilita || '2026-11-10', env_vars: env } } }) });
+  if (!pc.j?.success) throw errore('Cloudflare non ha collegato i servizi al sito', pc);
+  return { stato: st, tsk, kv };
+}
+async function cfPubblica({ token, conto, progetto, domini = [] }, file, di, servizi, pac) {
+  const h = { authorization: 'Bearer ' + token };
+  /* il progetto: se non c'è lo crea */
+  let p = await richiesta(`${CF}/accounts/${conto}/pages/projects/${progetto}`, { headers: h });
+  if (p.status === 404 || (p.j && !p.j.success && /not found/i.test(errCF(p)))) {
+    di('Creo il sito su Cloudflare…');
+    p = await richiesta(`${CF}/accounts/${conto}/pages/projects`, { method: 'POST', headers: { ...h, 'content-type': 'application/json' }, body: JSON.stringify({ name: progetto, production_branch: 'main' }) });
+    if (!p.j?.success) throw new Error('Cloudflare non ha creato il sito: ' + errCF(p));
+  } else if (!p.j?.success) throw new Error('Cloudflare: ' + errCF(p));
+  const sub = p.j.result.subdomain;
+  let sv = null;
+  if (servizi && pac) {
+    sv = await cfServizi({ h, conto, progetto, sub, domini }, servizi, pac, di);
+    /* l'area riservata e i suoi file (le pagine di Domus hanno la precedenza), la chiave antispam nuova al posto di quella del sito d'origine */
+    const ci = new Set(file.map((f) => f.percorso));
+    for (const f of staticiServizi(pac.cartella)) if (!ci.has(f.percorso)) file.push(f);
+    for (const f of pac.extra || []) if (!ci.has(f.percorso)) file.push(f);
+    /* script dei servizi in fondo a ogni pagina (contatore anonimo delle visite, il sito come app…) e righe in testa (manifest, icona),
+       non nelle aree protette */
+    const scr = (Array.isArray(pac.script) ? pac.script : pac.script ? [pac.script] : []).filter((x) => /^\/[\w./-]+\.js$/.test(x));
+    const testa = typeof pac.testa === 'string' && /^(<(link|meta) [^<>]*>)+$/.test(pac.testa) ? pac.testa : '';
+    for (const f of file) if (/\.html$/.test(f.percorso) && !/^(admin|mio)\//.test(f.percorso)) {
+      let s = f.byte.toString('utf8'), prima = s;
+      const mancano = scr.filter((x) => !s.includes(`src="${x}"`));
+      if (mancano.length && s.includes('</body>')) s = s.replace('</body>', mancano.map((x) => `<script src="${x}" defer></script>`).join('') + '</body>');
+      if (testa && !s.includes(testa) && s.includes('</head>')) s = s.replace('</head>', testa + '</head>');
+      if (s !== prima) f.byte = Buffer.from(s, 'utf8'); }
+    if (pac.turnstile) for (const f of file) if (/\.(html|js)$/.test(f.percorso)) { const s = f.byte.toString('utf8'); if (s.includes(pac.turnstile)) f.byte = Buffer.from(s.split(pac.turnstile).join(sv.tsk), 'utf8'); }
+    const hd = file.find((f) => f.percorso === '_headers');
+    if (pac.headers) {
+      /* protezione degli script (CSP): %SCRIPT_HASHES% diventa l'impronta di ogni script scritto dentro le pagine,
+         così il browser esegue solo quelli e nessuno script aggiunto da altri (i dati strutturati JSON-LD non sono script) */
+      let hs = pac.headers;
+      if (hs.includes('%SCRIPT_HASHES%')) {
+        const imp = new Set();
+        for (const f of file) if (/\.html$/.test(f.percorso)) for (const m of f.byte.toString('utf8').matchAll(/<script(?![^>]*\bsrc=)([^>]*)>([\s\S]*?)<\/script>/g))
+          if (!/application\/(ld\+)?json/i.test(m[1])) imp.add("'sha256-" + crypto.createHash('sha256').update(m[2], 'utf8').digest('base64') + "'");
+        hs = hs.split('%SCRIPT_HASHES%').join([...imp].join(' '));
+      }
+      /* headersSostituisci: le intestazioni dei servizi prendono il posto di quelle di base del programma */
+      if (hd && !pac.headersSostituisci) hd.byte = Buffer.concat([hd.byte, Buffer.from('\n' + hs)]);
+      else if (hd) hd.byte = Buffer.from(hs);
+      else file.push({ percorso: '_headers', byte: Buffer.from(hs) });
+    }
+    const rd = file.find((f) => f.percorso === '_redirects');
+    if (pac.redirects) { if (rd) rd.byte = Buffer.concat([rd.byte, Buffer.from('\n' + pac.redirects)]); else file.push({ percorso: '_redirects', byte: Buffer.from(pac.redirects) }); }
+  }
+  const tk = await richiesta(`${CF}/accounts/${conto}/pages/projects/${progetto}/upload-token`, { headers: h });
+  if (!tk.j?.success) throw new Error('Cloudflare: ' + errCF(tk));
+  const jh = { authorization: 'Bearer ' + tk.j.result.jwt, 'content-type': 'application/json' };
+  /* impronte come wrangler: blake3(base64 del contenuto + estensione), primi 32 caratteri */
+  const voci = file.filter((f) => !['_headers', '_redirects', '.htaccess'].includes(f.percorso)).map((f) => {
+    const b64 = f.byte.toString('base64'); const est = path.extname(f.percorso).slice(1);
+    return { percorso: '/' + f.percorso, b64, hash: Buffer.from(blake3(b64 + est)).toString('hex').slice(0, 32), tipo: tipo(f.percorso), peso: f.byte.length };
+  });
+  const tutte = [...new Set(voci.map((v) => v.hash))];
+  const cm = await richiesta(CF + '/pages/assets/check-missing', { method: 'POST', headers: jh, body: JSON.stringify({ hashes: tutte }) });
+  if (!cm.j?.success) throw new Error('Cloudflare: ' + errCF(cm));
+  const mancano = new Set(cm.j.result); const daMandare = voci.filter((v, i, a) => mancano.has(v.hash) && a.findIndex((x) => x.hash === v.hash) === i);
+  let mandati = 0, gruppo = [], pesoGr = 0;
+  const manda = async () => { if (!gruppo.length) return;
+    const r = await richiesta(CF + '/pages/assets/upload', { method: 'POST', headers: jh, body: JSON.stringify(gruppo.map((v) => ({ key: v.hash, value: v.b64, metadata: { contentType: v.tipo }, base64: true }))) });
+    if (!r.j?.success) throw new Error('Cloudflare non ha ricevuto i file: ' + errCF(r));
+    mandati += gruppo.length; di(`Mando i file cambiati… ${mandati} di ${daMandare.length}`, mandati / Math.max(daMandare.length, 1)); gruppo = []; pesoGr = 0; };
+  for (const v of daMandare) { if (pesoGr + v.b64.length > 30e6 || gruppo.length >= 500) await manda(); gruppo.push(v); pesoGr += v.b64.length; }
+  await manda();
+  await richiesta(CF + '/pages/assets/upsert-hashes', { method: 'POST', headers: jh, body: JSON.stringify({ hashes: tutte }) });
+  di('Pubblico…', 0.95);
+  const form = new FormData();
+  form.append('manifest', JSON.stringify(Object.fromEntries(voci.map((v) => [v.percorso, v.hash]))));
+  form.append('branch', 'main');
+  for (const n of ['_headers', '_redirects']) { const x = file.find((f) => f.percorso === n); if (x) form.append(n, new Blob([x.byte]), n); }
+  if (sv) { di('Carico i servizi del sito…', 0.93);
+    for (const n of ['_worker.bundle', '_routes.json', 'functions-filepath-routing-config.json']) form.append(n, new Blob([fs.readFileSync(path.join(pac.cartella, n === '_routes.json' && pac.rotte ? pac.rotte : n))]), n); }
+  const d = await richiesta(`${CF}/accounts/${conto}/pages/projects/${progetto}/deployments`, { method: 'POST', headers: h, body: form });
+  if (!d.j?.success) throw new Error('Cloudflare non ha pubblicato: ' + errCF(d));
+  return { url: 'https://' + sub, inviati: daMandare.length, totale: voci.length, ...(sv ? { servizi: sv.stato } : {}) };
+}
+
+/* ================= Netlify ================= */
+async function nlProva(token) {
+  const r = await richiesta(NL + '/user', { headers: { authorization: 'Bearer ' + token } });
+  if (!r.ok) throw new Error('la chiave di Netlify non è valida (risposta ' + r.status + ')');
+  return { utente: r.j?.email || r.j?.full_name || '' };
+}
+async function nlPubblica({ token, sitoId, progetto }, file, di) {
+  const h = { authorization: 'Bearer ' + token, 'content-type': 'application/json' };
+  let id = sitoId, url = '';
+  if (id) { const s = await richiesta(`${NL}/sites/${id}`, { headers: h }); if (s.ok) url = s.j.ssl_url || s.j.url; else id = ''; }
+  if (!id) {
+    di('Creo il sito su Netlify…');
+    for (let i = 0; i < 5 && !id; i++) {
+      const s = await richiesta(NL + '/sites', { method: 'POST', headers: h, body: JSON.stringify({ name: i ? `${progetto}-${crypto.randomBytes(2).toString('hex')}` : progetto }) });
+      if (s.ok) { id = s.j.id; url = s.j.ssl_url || s.j.url; } else if (s.status !== 422) throw new Error('Netlify non ha creato il sito (risposta ' + s.status + ')');
+    }
+    if (!id) throw new Error('Netlify: nessun nome libero per il sito');
+  }
+  const voci = file.filter((f) => f.percorso !== '.htaccess').map((f) => ({ percorso: '/' + f.percorso, byte: f.byte, sha: crypto.createHash('sha1').update(f.byte).digest('hex') }));
+  const d = await richiesta(`${NL}/sites/${id}/deploys`, { method: 'POST', headers: h, body: JSON.stringify({ files: Object.fromEntries(voci.map((v) => [v.percorso, v.sha])) }) });
+  if (!d.ok) throw new Error('Netlify non ha accettato la pubblicazione (risposta ' + d.status + ')');
+  const servono = new Set(d.j.required || []); const daMandare = voci.filter((v, i, a) => servono.has(v.sha) && a.findIndex((x) => x.sha === v.sha) === i);
+  let n = 0;
+  for (const v of daMandare) {
+    const r = await richiesta(`${NL}/deploys/${d.j.id}/files${encodeURI(v.percorso)}`, { method: 'PUT', headers: { authorization: h.authorization, 'content-type': 'application/octet-stream' }, body: v.byte });
+    if (!r.ok) throw new Error('Netlify non ha ricevuto ' + v.percorso + ' (risposta ' + r.status + ')');
+    di(`Mando i file cambiati… ${++n} di ${daMandare.length}`, n / daMandare.length);
+  }
+  di('Pubblico…', 0.95);
+  for (let i = 0; i < 60; i++) { const s = await richiesta(`${NL}/deploys/${d.j.id}`, { headers: h }); if (s.j?.state === 'ready') break; if (s.j?.state === 'error') throw new Error('Netlify: ' + (s.j.error_message || 'errore nella pubblicazione')); await new Promise((x) => setTimeout(x, 1000)); }
+  return { url, sitoId: id, inviati: daMandare.length, totale: voci.length };
+}
+
+/* ================= FTP (spazio web già pagato: Aruba, Register…) ================= */
+async function ftpCollega(c) {
+  const cl = new ftp.Client(30000);
+  try { await cl.access({ host: c.host, port: Number(c.porta) || 21, user: c.utente, password: c.password, secure: true, secureOptions: { rejectUnauthorized: false } }); return { cl, sicuro: true }; }
+  catch { cl.close(); const c2 = new ftp.Client(30000); await c2.access({ host: c.host, port: Number(c.porta) || 21, user: c.utente, password: c.password, secure: false }); return { cl: c2, sicuro: false }; }
+}
+async function ftpProva(c) { const { cl, sicuro } = await ftpCollega(c); try { await cl.list(c.cartella || '/'); } finally { cl.close(); } return { sicuro }; }
+async function ftpPubblica(c, file, di, statoFile) {
+  const prima = (() => { try { return JSON.parse(fs.readFileSync(statoFile, 'utf8')); } catch { return {}; } })();
+  const voci = file.filter((f) => f.percorso !== '_headers').map((f) => ({ percorso: f.percorso, byte: f.byte, sha: crypto.createHash('sha1').update(f.byte).digest('hex') }));
+  const { cl } = await ftpCollega(c); const radice = '/' + String(c.cartella || '').replace(/^\/+|\/+$/g, '');
+  /* se sullo spazio web il sito non c'è più (cartella svuotata o cambiata), si rimanda tutto */
+  let ce = false; try { ce = (await cl.list(radice)).some((x) => x.name === 'index.html'); } catch {}
+  const daMandare = voci.filter((v) => !ce || prima[v.percorso] !== v.sha);
+  const ora = {};
+  try {
+    let n = 0;
+    for (const v of daMandare) {
+      const dir = path.posix.join(radice, path.posix.dirname(v.percorso));
+      await cl.ensureDir(dir); await cl.uploadFrom(Readable.from(v.byte), path.posix.basename(v.percorso));
+      di(`Mando i file cambiati… ${++n} di ${daMandare.length}`, n / daMandare.length);
+    }
+    /* le foto e le pagine tolte dal sito si tolgono anche online */
+    for (const vecchio of Object.keys(prima)) if (!voci.some((v) => v.percorso === vecchio)) { try { await cl.remove(path.posix.join(radice, vecchio)); } catch {} }
+  } finally { cl.close(); }
+  for (const v of voci) ora[v.percorso] = v.sha;
+  fs.writeFileSync(statoFile, JSON.stringify(ora));
+  return { inviati: daMandare.length, totale: voci.length };
+}
+
+function registra(BASE, cartellaApp) {
+  ipcMain.handle('chiave-salva', (e, id, valore) => { salvaChiave(id, valore); return true; });
+  ipcMain.handle('chiave-c-e', (e, id) => !!leggiChiavi()[id]);
+  ipcMain.handle('collega-prova', async (e, dove, dati) => {
+    try {
+      if (dove === 'cloudflare') { const x = await cfProva(dati.token, dati.conto); if (x.conti[0]) salvaChiave('cloudflare-conto', x.conti[0].id); return { ok: true, ...x }; }
+      if (dove === 'netlify') return { ok: true, ...(await nlProva(dati.token)) };
+      if (dove === 'ftp') return { ok: true, ...(await ftpProva(dati)) };
+    } catch (err) { return { ok: false, errore: String(err.message || err), serveId: !!err.serveId }; }
+  });
+  const idDi = (x) => String(x || 'sito').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9 _-]+/g, '').trim().slice(0, 80) || 'sito';
+  ipcMain.handle('servizi-info', (e, id) => { const s = leggiServizi(BASE, idDi(id)); return s ? { nome: s.nome, voci: s.voci, base: s.base, modifiche: !!s.modifiche } : null; });
+  ipcMain.handle('servizi-prova', async (e, contoSito, base) => {
+    try { let conto = /^[0-9a-f]{32}$/i.test(String(contoSito || '')) ? contoSito : chiave('cloudflare-conto');
+      const t = chiave('cloudflare'); if (!t) return { ok: false, mancano: ['chiave'], archivi: [] };
+      if (!conto) { conto = ((await cfProva(t)).conti[0] || {}).id; if (conto) salvaChiave('cloudflare-conto', conto); }
+      return await cfProvaServizi(t, conto, base); } catch (err) { return { ok: false, mancano: ['chiave'], archivi: [], errore: String(err.message || err) }; }
+  });
+  /* Modifiche dal telefono (anteprima 158): il programma legge dal database del sito i testi e le foto cambiati dall'area riservata,
+     li porta nel progetto e, dopo una pubblicazione riuscita, li toglie dal database (ormai sono nelle pagine) */
+  const d1q = async (conto, d1, sql, params) => {
+    { const [u, pre] = String(d1 || '').split('|'); d1 = u; if (/^s_[a-z0-9_]{1,60}_$/.test(pre || '')) sql = sql.replace(/\b(messaggi|iscritti|visite|impostazioni|modifiche|prenotazioni_giorno|prenotazioni|articoli|ordini)\b/g, (t) => pre + t); }
+    const t = chiave('cloudflare'); conto = /^[0-9a-f]{32}$/i.test(String(conto || '')) ? conto : chiave('cloudflare-conto');
+    if (!t || !conto || !/^[0-9a-f-]{36}$/.test(String(d1 || ''))) return null;
+    const r = await richiesta(`${CF}/accounts/${conto}/d1/database/${d1}/query`, { method: 'POST', headers: { authorization: 'Bearer ' + t, 'content-type': 'application/json' }, body: JSON.stringify({ sql, params }) });
+    return r.j?.success ? (r.j.result?.[0]?.results || []) : null;
+  };
+  /* siti con i servizi su misura (C.S.M.): le modifiche stanno nell'archivio KV, «dmod:<pagina>» e le foto in «dmodf:<id>» */
+  const kvA = (conto, kv) => { const tk = chiave('cloudflare'); conto = /^[0-9a-f]{32}$/i.test(String(conto || '')) ? conto : chiave('cloudflare-conto');
+    if (!tk || !conto || !/^[0-9a-f]{32}$/.test(String(kv || ''))) return null;
+    return { u: `${CF}/accounts/${conto}/storage/kv/namespaces/${kv}`, h: { authorization: 'Bearer ' + tk } }; };
+  const kvGet = async (k, key) => { const r = await fetch(k.u + '/values/' + encodeURIComponent(key), { headers: k.h }); return r.ok ? await r.text() : null; };
+  ipcMain.handle('modifiche-leggi', async (e, conto, d1, kv) => {
+    try {
+      if (d1) { const r = await d1q(conto, d1, 'SELECT id, pagina, chiave, tipo, valore, quando FROM modifiche ORDER BY id', []); return { ok: !!r, righe: r || [] }; }
+      const k = kvA(conto, kv); if (!k) return { ok: false, righe: [] };
+      const l = await richiesta(k.u + '/keys?prefix=dmod%3A&limit=1000', { headers: k.h }); if (!l.j?.success) return { ok: false, righe: [] };
+      const righe = [];
+      for (const x of l.j.result || []) { const pg = x.name.slice(5); let m = {}; try { m = JSON.parse(await kvGet(k, x.name) || '{}'); } catch {}
+        for (const [ch, v] of Object.entries(m)) righe.push({ id: v.id, pagina: pg, chiave: ch, tipo: v.tipo, quando: v.quando, valore: v.tipo === 'f' ? (await kvGet(k, 'dmodf:' + v.id)) || '' : v.valore }); }
+      return { ok: true, righe };
+    } catch (err) { return { ok: false, righe: [], errore: String(err.message || err) }; }
+  });
+  ipcMain.handle('modifiche-togli', async (e, conto, d1, ids, kv) => {
+    if (!d1 && kv) { /* KV: si tolgono dalla pagina solo le voci rimaste come erano quando sono state lette */
+      const k = kvA(conto, kv); if (!k) return { ok: false };
+      try { const per = {}; for (const x of (Array.isArray(ids) ? ids : []).slice(0, 400)) if (x && typeof x.pagina === 'string' && /^[a-z0-9-]{0,60}$/.test(x.pagina)) (per[x.pagina] = per[x.pagina] || []).push(x);
+        for (const [pg, l] of Object.entries(per)) { const key = 'dmod:' + pg; let m = {}; try { m = JSON.parse(await kvGet(k, key) || '{}'); } catch {}
+          for (const x of l) { const v = m[x.chiave]; if (v && v.quando === x.quando) { if (v.tipo === 'f') await fetch(k.u + '/values/' + encodeURIComponent('dmodf:' + v.id), { method: 'DELETE', headers: k.h }); delete m[x.chiave]; } }
+          await fetch(k.u + '/values/' + encodeURIComponent(key), Object.keys(m).length ? { method: 'PUT', headers: k.h, body: JSON.stringify(m) } : { method: 'DELETE', headers: k.h }); }
+        return { ok: true }; } catch { return { ok: false }; } }
+    /* solo le righe uguali a quelle lette: una modifica fatta dal telefono nel frattempo resta */
+    const l = (Array.isArray(ids) ? ids : []).filter((x) => Number.isInteger(x?.id) && Number.isFinite(x?.quando)).slice(0, 400); if (!l.length) return { ok: true };
+    try { for (let i = 0; i < l.length; i += 45) { const g = l.slice(i, i + 45); /* D1: al più 100 valori per richiesta */
+        const r = await d1q(conto, d1, 'DELETE FROM modifiche WHERE ' + g.map(() => '(id = ? AND quando = ?)').join(' OR '), g.flatMap((x) => [x.id, x.quando])); if (!r) return { ok: false }; }
+      return { ok: true }; } catch { return { ok: false }; }
+  });
+  /* Blog dal telefono (anteprima 162): gli articoli scritti dall'area riservata (database D1 del sito) */
+  ipcMain.handle('articoli-leggi', async (e, conto, d1) => {
+    if (!/^[0-9a-f-]{36}(\|s_[a-z0-9_]+_)?$/.test(String(d1 || ''))) return { ok: false, righe: [] };
+    try { const r = await d1q(conto, d1, "SELECT id, slug, titolo, riassunto, categoria, data, testo, foto, stato, quando FROM articoli WHERE stato = 'p' ORDER BY id", []); return { ok: !!r, righe: r || [] }; }
+    catch (err) { return { ok: false, righe: [] }; }
+  });
+  ipcMain.handle('articoli-togli', async (e, conto, d1, ids) => {
+    const l = (Array.isArray(ids) ? ids : []).filter((x) => Number.isInteger(x?.id) && Number.isFinite(x?.quando)).slice(0, 400); if (!l.length || !/^[0-9a-f-]{36}(\|s_[a-z0-9_]+_)?$/.test(String(d1 || ''))) return { ok: true };
+    try { for (let i = 0; i < l.length; i += 45) { const g = l.slice(i, i + 45);
+        const r = await d1q(conto, d1, 'DELETE FROM articoli WHERE ' + g.map(() => '(id = ? AND quando = ?)').join(' OR '), g.flatMap((x) => [x.id, x.quando])); if (!r) return { ok: false }; }
+      return { ok: true }; } catch { return { ok: false }; }
+  });
+  ipcMain.handle('pubblica', async (e, richiestaSito) => {
+    const w = BrowserWindow.fromWebContents(e.sender); const di = (testo, quota) => { if (!w.isDestroyed()) w.webContents.send('pub-avanzamento', { testo, quota }); };
+    const { dove, impost = {}, file: fileSito } = richiestaSito;
+    /* il nome della cartella del sito e i nomi per Cloudflare/Netlify passano sempre dal filtro: niente «..» né barre */
+    const idSito = idDi(richiestaSito.idSito);
+    if (impost.conto && !/^[0-9a-f]{32}$/i.test(String(impost.conto))) return { ok: false, errore: "l'ID dell'account Cloudflare non è valido" };
+    try {
+      di('Preparo le pagine e le foto…', 0.02);
+      const file = fileSito.map((f) => ({ percorso: String(f.percorso), byte: byteDi(f, cartellaApp) }));
+      if (file.some((f) => f.percorso.split('/').some((x) => x === '..' || x === '') || /^[\\/]|:/.test(f.percorso))) throw new Error('un file del sito ha un nome non valido');
+      /* la cartella è quella del sito, accanto a sito.json (prima se ne creava una vuota in più, «frantoio-scardina» accanto a «Frantoio Scardina») */
+      const cartellaSito = path.join(BASE, idDi(richiestaSito.nomeSito || idSito));
+      let esito;
+      if (dove === 'cloudflare') {
+        /* l'account: quello scelto per questo sito, altrimenti quello del collegamento salvato, altrimenti lo si chiede di nuovo
+           a Cloudflare (un sito nuovo con la chiave già salvata non aveva l'account: «accounts/undefined») */
+        let conto = impost.conto || chiave('cloudflare-conto');
+        if (!conto) { try { conto = ((await cfProva(chiave('cloudflare'))).conti[0] || {}).id; } catch {} if (conto) salvaChiave('cloudflare-conto', conto); }
+        if (!conto) throw new Error("non so qual è il tuo account Cloudflare: tocca «Cambia», poi collega di nuovo la chiave");
+        /* la cartella dei servizi è quella del sito, accanto a sito.json (Documenti\\Domus Astra\\<nome del sito>) */
+        const pac = !richiestaSito.servizi ? null : richiestaSito.servizi.base ? pacchettoBase(cartellaApp, richiestaSito.servizi.base) : leggiServizi(BASE, idDi(richiestaSito.nomeSito || idSito));
+        const domini = /^[a-z0-9.-]+\.[a-z]{2,}$/.test(String(impost.dominio || '')) ? [impost.dominio] : [];
+        esito = { ...(await cfPubblica({ token: chiave('cloudflare'), conto, progetto: nomeProgetto(impost.progetto || idSito), domini }, file, di, richiestaSito.servizi, pac)), conto };
+      }
+      else if (dove === 'netlify') esito = await nlPubblica({ token: chiave('netlify'), sitoId: /^[0-9a-f-]{20,40}$/i.test(String(impost.sitoId || '')) ? impost.sitoId : '', progetto: nomeProgetto(impost.progetto || idSito) }, file, di);
+      else if (dove === 'ftp') { fs.mkdirSync(cartellaSito, { recursive: true }); esito = await ftpPubblica({ ...impost, password: chiave('ftp:' + idSito) }, file, di, path.join(cartellaSito, 'pubblicato-ftp.json')); }
+      else throw new Error('scegli prima dove mettere il sito');
+      return { ok: true, ...esito };
+    } catch (err) { return { ok: false, errore: String(err.message || err), ...(err.stato ? { servizi: err.stato } : {}) }; }
+  });
+}
+module.exports = { registra, nomeProgetto };
