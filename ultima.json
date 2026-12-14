@@ -1,5 +1,5 @@
 {
- "versione": "0.1.117",
- "note": "Quando il credito di Claude è finito, il programma lo dice chiaro invece di «Claude non risponde (400)».",
- "file": "versioni/0.1.117.json"
+ "versione": "0.1.118",
+ "note": "Racconta di più: legge tutto quello che scrivi e mette anche foto a tema al posto di quelle del sito di partenza. Anche i siti fatti dalla descrizione ricevono le foto a tema.",
+ "file": "versioni/0.1.118.json"
 }
