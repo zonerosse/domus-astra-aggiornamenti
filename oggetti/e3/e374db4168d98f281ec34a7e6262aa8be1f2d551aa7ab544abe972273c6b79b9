@@ -1,0 +1,1571 @@
+------formdata-undici-041618432514
+Content-Disposition: form-data; name="metadata"
+
+{"main_module":"functionsWorker-0.9349778736852454.js"}
+------formdata-undici-041618432514
+Content-Disposition: form-data; name="functionsWorker-0.9349778736852454.js"; filename="functionsWorker-0.9349778736852454.js"
+Content-Type: application/javascript+module
+
+var __defProp = Object.defineProperty;
+var __name = (target, value) => __defProp(target, "name", { value, configurable: true });
+
+// _lib/comune.js
+var json = /* @__PURE__ */ __name((x, s = 200, h = {}) => new Response(JSON.stringify(x), { status: s, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", ...h } }), "json");
+var acceso = /* @__PURE__ */ __name((env, k) => String(env["SV_" + k] || "") === "1", "acceso");
+var pronto = false;
+var TABELLE = /\b(messaggi|iscritti|visite|impostazioni|modifiche|prenotazioni_giorno|prenotazioni|articoli|ordini)\b/g;
+var conPrefisso = /* @__PURE__ */ __name((sql, pre) => pre ? sql.replace(TABELLE, (t) => pre + t) : sql, "conPrefisso");
+function base(env) {
+  const pre = /^s_[a-z0-9_]{1,60}_$/.test(String(env.SV_PREFISSO || "")) ? env.SV_PREFISSO : "";
+  if (!pre)
+    return env.DB;
+  return { prepare: (sql) => env.DB.prepare(conPrefisso(sql, pre)), batch: (l) => env.DB.batch(l), exec: (sql) => env.DB.exec(conPrefisso(sql, pre)) };
+}
+__name(base, "base");
+async function db(env) {
+  if (!env.DB)
+    throw new Error("manca il database del sito");
+  const DB = base(env);
+  if (!pronto) {
+    await DB.batch([
+      DB.prepare("CREATE TABLE IF NOT EXISTS messaggi (id INTEGER PRIMARY KEY AUTOINCREMENT, quando INTEGER, nome TEXT, recapito TEXT, testo TEXT, pagina TEXT, letto INTEGER DEFAULT 0)"),
+      DB.prepare("CREATE TABLE IF NOT EXISTS iscritti (email TEXT PRIMARY KEY, nome TEXT, quando INTEGER)"),
+      DB.prepare("CREATE TABLE IF NOT EXISTS visite (giorno TEXT, chiave TEXT, n INTEGER, PRIMARY KEY (giorno, chiave))"),
+      DB.prepare("CREATE TABLE IF NOT EXISTS impostazioni (k TEXT PRIMARY KEY, v TEXT)"),
+      DB.prepare("CREATE TABLE IF NOT EXISTS modifiche (id INTEGER PRIMARY KEY AUTOINCREMENT, pagina TEXT, chiave TEXT, tipo TEXT, valore TEXT, quando INTEGER, UNIQUE (pagina, chiave))"),
+      DB.prepare("CREATE TABLE IF NOT EXISTS prenotazioni (id INTEGER PRIMARY KEY AUTOINCREMENT, quando INTEGER, giorno TEXT, ora TEXT, durata INTEGER, persone INTEGER, cosa TEXT, nome TEXT, tel TEXT, note TEXT, stato TEXT)"),
+      DB.prepare("CREATE INDEX IF NOT EXISTS prenotazioni_giorno ON prenotazioni (giorno)"),
+      DB.prepare("CREATE TABLE IF NOT EXISTS ordini (id TEXT PRIMARY KEY, quando INTEGER, stato TEXT, pagamento TEXT, consegna TEXT, nome TEXT, email TEXT, tel TEXT, indirizzo TEXT, note TEXT, righe TEXT, totale INTEGER, spedizione INTEGER, rif TEXT, pagato INTEGER)"),
+      DB.prepare("CREATE TABLE IF NOT EXISTS articoli (id INTEGER PRIMARY KEY AUTOINCREMENT, slug TEXT UNIQUE, titolo TEXT, riassunto TEXT, categoria TEXT, data TEXT, testo TEXT, foto TEXT, stato TEXT, quando INTEGER)")
+    ]);
+    pronto = true;
+  }
+  return DB;
+}
+__name(db, "db");
+var pulito = /* @__PURE__ */ __name((x, max) => String(x == null ? "" : x).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, "").trim().slice(0, max), "pulito");
+async function umano(env, token, ip) {
+  if (!env.TURNSTILE_SECRET)
+    return false;
+  const f = new FormData();
+  f.append("secret", env.TURNSTILE_SECRET);
+  f.append("response", String(token || ""));
+  if (ip)
+    f.append("remoteip", ip);
+  try {
+    const r = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", { method: "POST", body: f });
+    const j = await r.json();
+    return !!j.success;
+  } catch {
+    return false;
+  }
+}
+__name(umano, "umano");
+var stessoSito = /* @__PURE__ */ __name((req) => {
+  const o = req.headers.get("origin");
+  if (!o)
+    return true;
+  try {
+    return new URL(o).host === new URL(req.url).host;
+  } catch {
+    return false;
+  }
+}, "stessoSito");
+var chiavi = null;
+var quandoChiavi = 0;
+var b64u = /* @__PURE__ */ __name((s) => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((s.length + 3) % 4)), (c) => c.charCodeAt(0)), "b64u");
+async function titolare(req, env) {
+  const t = req.headers.get("cf-access-jwt-assertion");
+  if (!t || !env.ACCESS_TEAM || !env.ACCESS_AUD)
+    return null;
+  const [h, p, s] = t.split(".");
+  if (!s)
+    return null;
+  try {
+    const intest = JSON.parse(new TextDecoder().decode(b64u(h))), dati = JSON.parse(new TextDecoder().decode(b64u(p)));
+    if (Date.now() - quandoChiavi > 36e5 || !chiavi) {
+      const r = await fetch(`https://${env.ACCESS_TEAM}/cdn-cgi/access/certs`);
+      chiavi = (await r.json()).keys || [];
+      quandoChiavi = Date.now();
+    }
+    const k = chiavi.find((x) => x.kid === intest.kid);
+    if (!k)
+      return null;
+    const ck = await crypto.subtle.importKey("jwk", k, { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["verify"]);
+    const ok = await crypto.subtle.verify("RSASSA-PKCS1-v1_5", ck, b64u(s), new TextEncoder().encode(h + "." + p));
+    const aud = Array.isArray(dati.aud) ? dati.aud : [dati.aud];
+    if (!ok || !aud.includes(env.ACCESS_AUD) || dati.exp && dati.exp * 1e3 < Date.now())
+      return null;
+    return String(dati.email || "");
+  } catch {
+    return null;
+  }
+}
+__name(titolare, "titolare");
+var giorno = /* @__PURE__ */ __name((d = /* @__PURE__ */ new Date()) => new Date(d.toLocaleString("en-US", { timeZone: "Europe/Rome" })).toISOString().slice(0, 10), "giorno");
+var adessoRoma = /* @__PURE__ */ __name(() => {
+  const s = (/* @__PURE__ */ new Date()).toLocaleString("sv-SE", { timeZone: "Europe/Rome" });
+  return { giorno: s.slice(0, 10), min: +s.slice(11, 13) * 60 + +s.slice(14, 16) };
+}, "adessoRoma");
+
+// api/blog/foto/[id].js
+async function onRequestGet({ env, params }) {
+  if (!acceso(env, "MODIFICHE"))
+    return new Response("", { status: 404 });
+  const m = /^(\d+)-\d+$/.exec(String(params.id || ""));
+  if (!m)
+    return new Response("", { status: 404 });
+  const r = await (await db(env)).prepare("SELECT foto FROM articoli WHERE id = ? AND stato = 'p'").bind(+m[1]).first();
+  const x = /^data:(image\/(?:jpeg|webp|png));base64,(.+)$/.exec(r?.foto || "");
+  if (!x)
+    return new Response("", { status: 404 });
+  const b = Uint8Array.from(atob(x[2]), (c) => c.charCodeAt(0));
+  return new Response(b, { headers: { "content-type": x[1], "cache-control": "public, max-age=31536000, immutable", "x-content-type-options": "nosniff" } });
+}
+__name(onRequestGet, "onRequestGet");
+
+// _lib/negozio.js
+async function listino(request, env) {
+  try {
+    const r = await env.ASSETS.fetch(new Request(new URL("/negozio/prodotti.json", request.url)));
+    if (r.ok)
+      return await r.json();
+  } catch {
+  }
+  return null;
+}
+__name(listino, "listino");
+function conto(L, righe, spedisci) {
+  const out = [];
+  let sub = 0;
+  for (const x of Array.isArray(righe) ? righe.slice(0, 50) : []) {
+    const p = (L.prodotti || []).find((y) => y.id === String(x.id || ""));
+    const q = Math.floor(+x.q);
+    if (!p || !p.disp || !(q >= 1 && q <= 99))
+      continue;
+    const g = out.find((y) => y.id === p.id);
+    if (g) {
+      g.q = Math.min(99, g.q + q);
+      continue;
+    }
+    out.push({ id: p.id, nome: p.nome, prezzo: p.prezzo, q });
+  }
+  for (const r of out)
+    sub += r.prezzo * r.q;
+  const sp = spedisci ? L.gratisDa && sub >= L.gratisDa ? 0 : L.costo || 0 : 0;
+  return { righe: out, sub, sp, tot: sub + sp };
+}
+__name(conto, "conto");
+var numeroOrdine = /* @__PURE__ */ __name(() => {
+  const a = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  const b = crypto.getRandomValues(new Uint8Array(10));
+  return [...b].map((x) => a[x % a.length]).join("");
+}, "numeroOrdine");
+var euro = /* @__PURE__ */ __name((c) => (c / 100).toFixed(2), "euro");
+async function stripeSessione(env, o, ordine, k, email) {
+  const f = new URLSearchParams();
+  f.set("mode", "payment");
+  f.set("locale", "it");
+  f.set("client_reference_id", ordine);
+  f.set("success_url", `${o}/ordine-ricevuto/?n=${ordine}&s={CHECKOUT_SESSION_ID}`);
+  f.set("cancel_url", `${o}/carrello/?annullato=1`);
+  if (email)
+    f.set("customer_email", email);
+  f.set("metadata[ordine]", ordine);
+  const righe = [...k.righe.map((r2) => ({ nome: r2.nome, c: r2.prezzo, q: r2.q })), ...k.sp ? [{ nome: "Spedizione", c: k.sp, q: 1 }] : []];
+  righe.forEach((r2, i) => {
+    f.set(`line_items[${i}][quantity]`, String(r2.q));
+    f.set(`line_items[${i}][price_data][currency]`, "eur");
+    f.set(`line_items[${i}][price_data][unit_amount]`, String(r2.c));
+    f.set(`line_items[${i}][price_data][product_data][name]`, r2.nome.slice(0, 120));
+  });
+  const r = await fetch("https://api.stripe.com/v1/checkout/sessions", { method: "POST", headers: { authorization: "Bearer " + env.STRIPE_SECRET, "content-type": "application/x-www-form-urlencoded" }, body: f });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || !j.url)
+    throw new Error("Stripe: " + (j.error?.message || r.status));
+  return { url: j.url, rif: j.id };
+}
+__name(stripeSessione, "stripeSessione");
+async function stripePagata(env, sessione) {
+  const r = await fetch("https://api.stripe.com/v1/checkout/sessions/" + encodeURIComponent(sessione), { headers: { authorization: "Bearer " + env.STRIPE_SECRET } });
+  const j = await r.json().catch(() => ({}));
+  return r.ok && j.payment_status === "paid" ? j : null;
+}
+__name(stripePagata, "stripePagata");
+var ppBase = /* @__PURE__ */ __name((env) => String(env.PAYPAL_PROVA || "") === "1" ? "https://api-m.sandbox.paypal.com" : "https://api-m.paypal.com", "ppBase");
+async function ppToken(env) {
+  const r = await fetch(ppBase(env) + "/v1/oauth2/token", { method: "POST", headers: { authorization: "Basic " + btoa(env.PAYPAL_ID + ":" + env.PAYPAL_SECRET), "content-type": "application/x-www-form-urlencoded" }, body: "grant_type=client_credentials" });
+  const j = await r.json().catch(() => ({}));
+  if (!j.access_token)
+    throw new Error("PayPal: chiavi non valide");
+  return j.access_token;
+}
+__name(ppToken, "ppToken");
+async function paypalOrdine(env, o, ordine, k, nomeSito) {
+  const t = await ppToken(env);
+  const corpo = {
+    intent: "CAPTURE",
+    purchase_units: [{
+      reference_id: ordine,
+      custom_id: ordine,
+      description: ("Ordine " + ordine + " \xB7 " + nomeSito).slice(0, 127),
+      amount: { currency_code: "EUR", value: euro(k.tot), breakdown: { item_total: { currency_code: "EUR", value: euro(k.sub) }, shipping: { currency_code: "EUR", value: euro(k.sp) } } },
+      items: k.righe.map((r2) => ({ name: r2.nome.slice(0, 127), quantity: String(r2.q), unit_amount: { currency_code: "EUR", value: euro(r2.prezzo) }, category: "PHYSICAL_GOODS" }))
+    }],
+    payment_source: { paypal: { experience_context: { return_url: `${o}/api/negozio/paypal?n=${ordine}`, cancel_url: `${o}/carrello/?annullato=1`, user_action: "PAY_NOW", shipping_preference: "NO_SHIPPING", locale: "it-IT", brand_name: String(nomeSito || "").slice(0, 127) || void 0 } } }
+  };
+  const r = await fetch(ppBase(env) + "/v2/checkout/orders", { method: "POST", headers: { authorization: "Bearer " + t, "content-type": "application/json", "paypal-request-id": ordine }, body: JSON.stringify(corpo) });
+  const j = await r.json().catch(() => ({}));
+  const l = (j.links || []).find((x) => x.rel === "payer-action" || x.rel === "approve");
+  if (!r.ok || !l)
+    throw new Error("PayPal: " + (j.message || j.name || r.status));
+  return { url: l.href, rif: j.id };
+}
+__name(paypalOrdine, "paypalOrdine");
+async function paypalCattura(env, id) {
+  const t = await ppToken(env);
+  const r = await fetch(ppBase(env) + "/v2/checkout/orders/" + encodeURIComponent(id) + "/capture", { method: "POST", headers: { authorization: "Bearer " + t, "content-type": "application/json" } });
+  const j = await r.json().catch(() => ({}));
+  if (j.status === "COMPLETED")
+    return true;
+  if (j.details?.[0]?.issue === "ORDER_ALREADY_CAPTURED")
+    return true;
+  return false;
+}
+__name(paypalCattura, "paypalCattura");
+
+// api/negozio/ordine.js
+async function onRequestPost({ request, env }) {
+  if (!acceso(env, "NEGOZIO"))
+    return json({ ok: false, errore: "negozio spento" }, 404);
+  if (!stessoSito(request))
+    return json({ ok: false }, 403);
+  let d;
+  try {
+    d = await request.json();
+  } catch {
+    return json({ ok: false, errore: "dati non validi" }, 400);
+  }
+  if (d.sito)
+    return json({ ok: false, errore: "riprova" }, 400);
+  const L = await listino(request, env);
+  if (!L)
+    return json({ ok: false, errore: "listino non trovato" }, 500);
+  const spedisci = d.consegna === "spedizione";
+  if (spedisci ? !L.spedizione : !L.ritiro)
+    return json({ ok: false, errore: "scegli come riceverlo" }, 400);
+  const k = conto(L, d.righe, spedisci);
+  if (!k.righe.length)
+    return json({ ok: false, errore: "il carrello \xE8 vuoto" }, 400);
+  const nome = pulito(d.nome, 80), email = pulito(d.email, 120), tel = pulito(d.tel, 30), note = pulito(d.note, 500);
+  if (!nome || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) || tel.replace(/\D/g, "").length < 6)
+    return json({ ok: false, errore: "scrivi nome, email e telefono" }, 400);
+  const ind = spedisci ? [pulito(d.via, 120), pulito(d.cap, 5), pulito(d.citta, 60), pulito(d.prov, 2).toUpperCase()] : [];
+  if (spedisci && (!ind[0] || !/^\d{5}$/.test(ind[1]) || !ind[2]))
+    return json({ ok: false, errore: "scrivi l'indirizzo completo" }, 400);
+  if (!d.cond)
+    return json({ ok: false, errore: "serve la spunta sulle condizioni di vendita" }, 400);
+  const pag = String(d.pag || "");
+  const puo = { carta: L.carta && !!env.STRIPE_SECRET, paypal: L.paypal && !!env.PAYPAL_ID && !!env.PAYPAL_SECRET, posto: L.sulPosto && !spedisci };
+  if (!puo[pag])
+    return json({ ok: false, errore: "questo pagamento non \xE8 disponibile" }, 400);
+  if (!await umano(env, d.ts, request.headers.get("cf-connecting-ip")))
+    return json({ ok: false, errore: "controllo antispam non riuscito: riprova" }, 403);
+  const D = await db(env), id = numeroOrdine(), o = new URL(request.url).origin;
+  const indirizzo = spedisci ? `${ind[0]}, ${ind[1]} ${ind[2]}${ind[3] ? " (" + ind[3] + ")" : ""}` : "";
+  await D.prepare("INSERT INTO ordini (id, quando, stato, pagamento, consegna, nome, email, tel, indirizzo, note, righe, totale, spedizione, rif, pagato) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)").bind(id, Date.now(), pag === "posto" ? "nuovo" : "attesa", pag, spedisci ? "spedizione" : "ritiro", nome, email, tel, indirizzo, note, JSON.stringify(k.righe), k.tot, k.sp, "").run();
+  try {
+    if (pag === "posto")
+      return json({ ok: true, url: `/ordine-ricevuto/?n=${id}` });
+    const x = pag === "carta" ? await stripeSessione(env, o, id, k, email) : await paypalOrdine(env, o, id, k, L.nome);
+    await D.prepare("UPDATE ordini SET rif = ? WHERE id = ?").bind(x.rif, id).run();
+    return json({ ok: true, url: x.url });
+  } catch (e) {
+    await D.prepare("UPDATE ordini SET stato = 'errore', note = ? WHERE id = ?").bind((note ? note + " \xB7 " : "") + String(e.message || e).slice(0, 200), id).run();
+    return json({ ok: false, errore: "il servizio di pagamento non ha risposto, riprova tra poco o scegli un altro modo" }, 502);
+  }
+}
+__name(onRequestPost, "onRequestPost");
+
+// api/negozio/paypal.js
+async function onRequestGet2({ request, env }) {
+  if (!acceso(env, "NEGOZIO"))
+    return json({ ok: false }, 404);
+  const u = new URL(request.url), n = String(u.searchParams.get("n") || ""), t = String(u.searchParams.get("token") || "");
+  const via = /* @__PURE__ */ __name((x) => Response.redirect(u.origin + x, 302), "via");
+  if (!/^[A-Z2-9]{10}$/.test(n))
+    return via("/carrello/");
+  const D = await db(env);
+  const o = await D.prepare("SELECT id, stato, rif FROM ordini WHERE id = ?").bind(n).first();
+  if (!o || !o.rif || t && t !== o.rif)
+    return via("/carrello/");
+  if (o.stato === "attesa" && await paypalCattura(env, o.rif).catch(() => false))
+    await D.prepare("UPDATE ordini SET stato = 'nuovo', pagato = ? WHERE id = ? AND stato = 'attesa'").bind(Date.now(), n).run();
+  return via("/ordine-ricevuto/?n=" + n);
+}
+__name(onRequestGet2, "onRequestGet");
+
+// api/negozio/stato.js
+async function onRequestGet3({ request, env }) {
+  if (!acceso(env, "NEGOZIO"))
+    return json({ ok: false }, 404);
+  const u = new URL(request.url), n = String(u.searchParams.get("n") || ""), s = String(u.searchParams.get("s") || "");
+  if (!/^[A-Z2-9]{10}$/.test(n))
+    return json({ ok: false }, 400);
+  const D = await db(env);
+  const o = await D.prepare("SELECT id, stato, pagamento, consegna, righe, totale, spedizione, rif, pagato FROM ordini WHERE id = ?").bind(n).first();
+  if (!o)
+    return json({ ok: false }, 404);
+  if (o.stato === "attesa" && o.pagamento === "carta" && o.rif && env.STRIPE_SECRET && (!s || s === o.rif)) {
+    const p = await stripePagata(env, o.rif).catch(() => null);
+    if (p) {
+      await D.prepare("UPDATE ordini SET stato = 'nuovo', pagato = ? WHERE id = ? AND stato = 'attesa'").bind(Date.now(), n).run();
+      o.stato = "nuovo";
+      o.pagato = 1;
+    }
+  }
+  let righe = [];
+  try {
+    righe = JSON.parse(o.righe || "[]").map((r) => ({ nome: r.nome, q: r.q, prezzo: r.prezzo }));
+  } catch {
+  }
+  return json({ ok: true, ordine: { numero: o.id, stato: o.stato, pagamento: o.pagamento, consegna: o.consegna, righe, totale: o.totale, spedizione: o.spedizione, pagato: !!o.pagato } });
+}
+__name(onRequestGet3, "onRequestGet");
+
+// api/modifiche/[id].js
+async function onRequestGet4({ env, params }) {
+  if (!acceso(env, "MODIFICHE"))
+    return new Response("", { status: 404 });
+  const m = /^(\d+)-\d+$/.exec(String(params.id || ""));
+  if (!m)
+    return new Response("", { status: 404 });
+  const r = await (await db(env)).prepare("SELECT valore FROM modifiche WHERE id = ? AND tipo = 'f'").bind(+m[1]).first();
+  const x = /^data:(image\/(?:jpeg|webp|png));base64,(.+)$/.exec(r?.valore || "");
+  if (!x)
+    return new Response("", { status: 404 });
+  const b = Uint8Array.from(atob(x[2]), (c) => c.charCodeAt(0));
+  return new Response(b, { headers: { "content-type": x[1], "cache-control": "public, max-age=31536000, immutable", "x-content-type-options": "nosniff" } });
+}
+__name(onRequestGet4, "onRequestGet");
+
+// _lib/blog.js
+var escH = /* @__PURE__ */ __name((s) => String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"), "escH");
+var MESI = ["gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno", "luglio", "agosto", "settembre", "ottobre", "novembre", "dicembre"];
+var dataLunga = /* @__PURE__ */ __name((d) => {
+  const [y, m, g] = String(d || "").split("-");
+  return y && m && g ? `${+g} ${MESI[+m - 1] || ""} ${y}` : "";
+}, "dataLunga");
+var slugDi = /* @__PURE__ */ __name((t) => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").split("-").filter(Boolean).slice(0, 7).join("-").slice(0, 70) || "articolo", "slugDi");
+var riassuntoDi = /* @__PURE__ */ __name((a) => {
+  if (a.riassunto)
+    return a.riassunto;
+  const t = String(a.testo || "").replace(/\s+/g, " ").trim();
+  if (t.length <= 158)
+    return t;
+  const c = t.slice(0, 155);
+  return c.slice(0, c.lastIndexOf(" ") > 100 ? c.lastIndexOf(" ") : 155) + "\u2026";
+}, "riassuntoDi");
+var fotoUrl = /* @__PURE__ */ __name((a) => a.foto ? `/api/blog/foto/${a.id}-${a.quando}` : "", "fotoUrl");
+async function asset(env, req, path) {
+  const r = await env.ASSETS.fetch(new Request(new URL(path, req.url), { headers: { accept: "text/html,application/json" } }));
+  return r.status === 200 ? r : null;
+}
+__name(asset, "asset");
+async function daMostrare(env, req, D) {
+  const oggi = giorno();
+  let tel = [], prog = [];
+  try {
+    tel = ((await D.prepare("SELECT id, slug, titolo, riassunto, categoria, data, testo, CASE WHEN foto IS NULL OR foto = '' THEN 0 ELSE 1 END AS foto, quando FROM articoli WHERE stato = 'p' AND data <= ? ORDER BY data DESC, id DESC LIMIT 50").bind(oggi).all()).results || []).map((a) => ({ ...a, foto: fotoUrl(a), riassunto: riassuntoDi(a) }));
+  } catch {
+  }
+  let pub = /* @__PURE__ */ new Set();
+  try {
+    const r = await asset(env, req, "/blog-prog/indice.json");
+    if (r) {
+      const j = await r.json();
+      prog = (j.articoli || []).filter((a) => a.data <= oggi);
+      pub = new Set((j.pubblicati || []).map((a) => a.slug));
+    }
+  } catch {
+  }
+  return [...tel, ...prog].filter((a) => !pub.has(a.slug)).sort((a, b) => String(b.data).localeCompare(String(a.data)));
+}
+__name(daMostrare, "daMostrare");
+function scheda(a, h = "h2") {
+  const u = `/blog/${a.slug}/`, c = a.categoria ? `<span>${escH(a.categoria)}</span>` : "";
+  return `<article class="blg-art" data-c="${escH(a.categoria || "")}"><a class="blg-art-f" href="${u}" tabindex="-1" aria-hidden="true">${a.foto ? `<img src="${escH(a.foto)}" alt="" loading="lazy" decoding="async">` : '<span class="blg-nof"></span>'}</a><div><p class="blg-m">${c}<time datetime="${escH(a.data)}">${dataLunga(a.data)}</time></p><${h} class="blg-t"><a href="${u}">${escH(a.titolo)}</a></${h}>${a.riassunto ? `<p class="blg-r">${escH(a.riassunto)}</p>` : ""}</div></article>`;
+}
+__name(scheda, "scheda");
+async function paginaArticolo(env, req, D, slug) {
+  const oggi = giorno();
+  try {
+    const r = await asset(env, req, "/blog-prog/indice.json");
+    if (r) {
+      const a2 = ((await r.json()).articoli || []).find((x) => x.slug === slug);
+      if (a2 && a2.data <= oggi) {
+        const p = await asset(env, req, `/blog-prog/${slug}/`);
+        if (p)
+          return p;
+      }
+    }
+  } catch {
+  }
+  let a = null;
+  try {
+    a = await D.prepare("SELECT id, slug, titolo, riassunto, categoria, data, testo, CASE WHEN foto IS NULL OR foto = '' THEN 0 ELSE 1 END AS foto, quando FROM articoli WHERE slug = ? AND stato = 'p' AND data <= ?").bind(slug, oggi).first();
+  } catch {
+  }
+  if (!a)
+    return null;
+  const m = await asset(env, req, "/blog-prog/__modello/");
+  if (!m)
+    return null;
+  let h = await m.text();
+  const o = new URL(req.url).origin, url = `${o}/blog/${a.slug}/`, foto = fotoUrl(a), rias = riassuntoDi(a);
+  const tit = a.titolo.length <= 60 ? a.titolo : a.titolo.slice(0, 57).replace(/\s+\S*$/, "") + "\u2026";
+  const corpo = String(a.testo || "").split(/\n\s*\n/).map((x) => x.trim()).filter(Boolean).map((x) => `<p>${escH(x)}</p>`).join("");
+  h = h.replace(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/, (_, j) => {
+    let g;
+    try {
+      g = JSON.parse(j);
+    } catch {
+      return "";
+    }
+    const metti = /* @__PURE__ */ __name((x) => typeof x === "string" ? x.replace(/QQTITOLOQQ/g, a.titolo).replace(/QQRIASSUNTOQQ/g, rias).replace(/QQCATQQ/g, a.categoria || "").replace(/qqslugqq/g, a.slug).replace(/2099-12-31/g, a.data) : Array.isArray(x) ? x.map(metti) : x && typeof x === "object" ? Object.fromEntries(Object.entries(x).filter(([k, v]) => !(typeof v === "string" && /qqfotoqq/.test(v) && !foto) && !(k === "articleSection" && !a.categoria)).map(([k, v]) => [k, typeof v === "string" && /qqfotoqq/.test(v) ? o + foto : metti(v)])) : x, "metti");
+    return `<script type="application/ld+json">${JSON.stringify(metti(g)).replace(/</g, "\\u003c")}<\/script>`;
+  });
+  h = h.replace(/<title>[^<]*<\/title>/, `<title>${escH(tit)}</title>`);
+  h = h.replace(/<div class="blg-corpo">[\s\S]*?<\/div><p class="blg-cond">/, `<div class="blg-corpo">${foto ? `<div class="blg-riga"><figure class="blg-fig"><img class="blg-cop" src="${foto}" alt="${escH(a.titolo)}" loading="eager" decoding="async" fetchpriority="high"></figure><div>${corpo}</div></div>` : `<div class="blg-sol">${corpo}</div>`}</div><p class="blg-cond">`);
+  if (!a.categoria)
+    h = h.replace(/<span>QQCATQQ<\/span>/g, "");
+  if (foto)
+    h = h.replace(/(content|href)="[^"]*qqfotoqq\.webp"/g, `$1="${o}${foto}"`);
+  else
+    h = h.replace(/<meta property="og:image"[^>]*>\s*/g, "").replace(/<meta name="twitter:card"[^>]*>\s*/g, "");
+  h = h.replace(/href="([^"]*)"/g, (x, u) => /QQ|qqslugqq|2099-12-31/.test(u) ? `href="${escH(u.replace(/&amp;/g, "&").replace(/QQTITOLOQQ/g, encodeURIComponent(a.titolo)).replace(/qqslugqq/g, a.slug))}"` : x);
+  h = h.replace(/QQTITOLOQQ/g, escH(a.titolo)).replace(/QQRIASSUNTOQQ/g, escH(rias)).replace(/QQCATQQ/g, escH(a.categoria || "")).replace(/qqslugqq/g, a.slug).replace(/31 dicembre 2099/g, dataLunga(a.data)).replace(/2099-12-31/g, a.data);
+  return new Response(h, { status: 200, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-cache" } });
+}
+__name(paginaArticolo, "paginaArticolo");
+
+// api/admin/[[cosa]].js
+async function onRequest({ request, env, params }) {
+  const chi = await titolare(request, env);
+  if (!chi)
+    return json({ ok: false, errore: "accesso negato" }, 401);
+  const cosa = (params.cosa || [])[0] || "", m = request.method, D = await db(env), u = new URL(request.url);
+  if (cosa === "stato")
+    return json({ ok: true, chi, servizi: { contatti: acceso(env, "CONTATTI"), visite: acceso(env, "VISITE"), novita: acceso(env, "NOVITA"), avviso: acceso(env, "AVVISO"), prenota: acceso(env, "PRENOTA"), negozio: acceso(env, "NEGOZIO"), modifiche: acceso(env, "MODIFICHE") }, nome: env.SITO_NOME || "" });
+  if (cosa === "ordini" && m === "GET") {
+    const r = await D.prepare("SELECT id, quando, stato, pagamento, consegna, nome, email, tel, indirizzo, note, righe, totale, spedizione, pagato FROM ordini WHERE stato != 'attesa' OR quando > ? ORDER BY quando DESC LIMIT 300").bind(Date.now() - 3 * 864e5).all();
+    return json({ ok: true, ordini: r.results || [] });
+  }
+  if (cosa === "ordini" && m === "POST") {
+    const d = await request.json().catch(() => ({}));
+    const id = pulito(d.id, 12);
+    if (d.azione === "controlla") {
+      const o = await D.prepare("SELECT stato, pagamento, rif FROM ordini WHERE id = ?").bind(id).first();
+      let ok = false;
+      if (o && o.stato === "attesa" && o.rif) {
+        ok = o.pagamento === "carta" ? !!(env.STRIPE_SECRET && await stripePagata(env, o.rif).catch(() => null)) : !!(env.PAYPAL_ID && await paypalCattura(env, o.rif).catch(() => false));
+        if (ok)
+          await D.prepare("UPDATE ordini SET stato = 'nuovo', pagato = ? WHERE id = ?").bind(Date.now(), id).run();
+      }
+      return json({ ok: true, pagato: ok });
+    }
+    if (["nuovo", "pronto", "spedito", "consegnato", "annullato"].includes(d.stato))
+      await D.prepare("UPDATE ordini SET stato = ? WHERE id = ?").bind(d.stato, id).run();
+    return json({ ok: true });
+  }
+  if (cosa === "messaggi" && m === "GET") {
+    const r = await D.prepare("SELECT id, quando, nome, recapito, testo, pagina, letto FROM messaggi ORDER BY id DESC LIMIT 300").all();
+    return json({ ok: true, messaggi: r.results || [] });
+  }
+  if (cosa === "messaggi" && m === "POST") {
+    const d = await request.json().catch(() => ({}));
+    const id = Number(d.id) || 0;
+    if (d.azione === "elimina")
+      await D.prepare("DELETE FROM messaggi WHERE id = ?").bind(id).run();
+    else if (d.azione === "letto")
+      await D.prepare("UPDATE messaggi SET letto = ? WHERE id = ?").bind(d.letto ? 1 : 0, id).run();
+    return json({ ok: true });
+  }
+  if (cosa === "visite") {
+    const gg = Math.min(365, Math.max(1, Number(u.searchParams.get("giorni")) || 30));
+    const dal = giorno(new Date(Date.now() - (gg - 1) * 864e5));
+    const r = await D.prepare("SELECT giorno, chiave, n FROM visite WHERE giorno >= ?").bind(dal).all();
+    return json({ ok: true, dal, righe: r.results || [] });
+  }
+  if (cosa === "iscritti" && m === "GET") {
+    const r = await D.prepare("SELECT email, nome, quando FROM iscritti ORDER BY quando DESC").all();
+    if (u.searchParams.get("csv")) {
+      const q = /* @__PURE__ */ __name((x) => '"' + String(x || "").replace(/^([=+\-@\t\r])/, "'$1").replace(/"/g, '""') + '"', "q");
+      const csv = "email;nome;data\n" + (r.results || []).map((x) => [q(x.email), q(x.nome), q(new Date(x.quando).toISOString().slice(0, 10))].join(";")).join("\n");
+      return new Response("\uFEFF" + csv, { headers: { "content-type": "text/csv; charset=utf-8", "content-disposition": 'attachment; filename="iscritti.csv"', "cache-control": "no-store" } });
+    }
+    return json({ ok: true, iscritti: r.results || [] });
+  }
+  if (cosa === "iscritti" && m === "POST") {
+    const d = await request.json().catch(() => ({}));
+    await D.prepare("DELETE FROM iscritti WHERE email = ?").bind(pulito(d.email, 120)).run();
+    return json({ ok: true });
+  }
+  if (cosa === "avviso" && m === "GET") {
+    const r = await D.prepare("SELECT v FROM impostazioni WHERE k = 'avviso'").first();
+    let a = {};
+    try {
+      a = JSON.parse(r?.v || "{}");
+    } catch {
+    }
+    return json({ ok: true, avviso: a });
+  }
+  if (cosa === "avviso" && m === "POST") {
+    const d = await request.json().catch(() => ({}));
+    const a = { testo: pulito(d.testo, 300), fino: /^\d{4}-\d{2}-\d{2}$/.test(d.fino || "") ? d.fino : "" };
+    await D.prepare("INSERT INTO impostazioni (k, v) VALUES ('avviso', ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v").bind(JSON.stringify(a)).run();
+    return json({ ok: true });
+  }
+  if (cosa === "prenotazioni" && m === "GET") {
+    const dal = u.searchParams.get("dal") || giorno(), al = u.searchParams.get("al") || dal;
+    const r = await D.prepare("SELECT id, quando, giorno, ora, durata, persone, cosa, nome, tel, note, stato FROM prenotazioni WHERE giorno >= ? AND giorno <= ? ORDER BY giorno, ora").bind(dal, al).all();
+    const n = await D.prepare("SELECT COUNT(*) AS n FROM prenotazioni WHERE stato = 'nuova' AND giorno >= ?").bind(giorno()).first();
+    return json({ ok: true, prenotazioni: r.results || [], nuove: n?.n || 0 });
+  }
+  if (cosa === "prenotazioni" && m === "POST") {
+    const d = await request.json().catch(() => ({}));
+    const id = Number(d.id) || 0;
+    if (d.azione === "conferma")
+      await D.prepare("UPDATE prenotazioni SET stato = 'ok' WHERE id = ?").bind(id).run();
+    else if (d.azione === "annulla")
+      await D.prepare("UPDATE prenotazioni SET stato = 'annullata' WHERE id = ?").bind(id).run();
+    else if (d.azione === "elimina")
+      await D.prepare("DELETE FROM prenotazioni WHERE id = ?").bind(id).run();
+    return json({ ok: true });
+  }
+  if (cosa === "modifiche" && m === "GET") {
+    const pg = pulito(u.searchParams.get("pagina"), 60);
+    const r = await D.prepare("SELECT id, pagina, chiave, tipo, CASE WHEN tipo = 't' THEN valore ELSE '' END AS valore, quando FROM modifiche WHERE pagina = ? ORDER BY id").bind(pg).all();
+    const n = await D.prepare("SELECT pagina, COUNT(*) AS n FROM modifiche GROUP BY pagina").all();
+    return json({ ok: true, modifiche: r.results || [], perPagina: n.results || [] });
+  }
+  if (cosa === "modifiche" && m === "POST") {
+    const d = await request.json().catch(() => ({}));
+    const pg = String(d.pagina ?? "");
+    if (!/^[a-z0-9-]{0,60}$/.test(pg))
+      return json({ ok: false, errore: "pagina non valida" }, 400);
+    const okCh = /* @__PURE__ */ __name((c) => typeof c === "string" && c.length <= 160 && c.startsWith(pg + "|") && /^[a-z0-9-]*\|[\w-]+:[\w.@-]+$/.test(c), "okCh");
+    if (d.azione === "togli") {
+      if (!okCh(d.chiave))
+        return json({ ok: false }, 400);
+      await D.prepare("DELETE FROM modifiche WHERE pagina = ? AND chiave = ?").bind(pg, d.chiave).run();
+      return json({ ok: true });
+    }
+    const voci = Array.isArray(d.voci) ? d.voci.slice(0, 60) : [], st = [];
+    for (const v of voci) {
+      if (!okCh(v.chiave))
+        return json({ ok: false, errore: "pezzo della pagina non valido" }, 400);
+      let val;
+      if (v.tipo === "t") {
+        val = pulito(v.valore, 2e3);
+        if (!val)
+          return json({ ok: false, errore: "un testo \xE8 vuoto" }, 400);
+      } else if (v.tipo === "f") {
+        val = String(v.valore || "");
+        if (!/^data:image\/(jpeg|webp|png);base64,[A-Za-z0-9+/=]+$/.test(val) || val.length > 14e5)
+          return json({ ok: false, errore: "foto non valida o troppo grande" }, 400);
+      } else
+        return json({ ok: false }, 400);
+      st.push(D.prepare("INSERT INTO modifiche (pagina, chiave, tipo, valore, quando) VALUES (?, ?, ?, ?, ?) ON CONFLICT(pagina, chiave) DO UPDATE SET tipo = excluded.tipo, valore = excluded.valore, quando = excluded.quando").bind(pg, v.chiave, v.tipo, val, Date.now()));
+    }
+    if (st.length)
+      await D.batch(st);
+    return json({ ok: true, n: st.length });
+  }
+  if (cosa === "blog" && m === "GET") {
+    const r = await D.prepare("SELECT id, slug, titolo, riassunto, categoria, data, testo, stato, CASE WHEN foto IS NULL OR foto = '' THEN 0 ELSE 1 END AS foto, quando FROM articoli ORDER BY data DESC, id DESC").all();
+    let ind = {};
+    try {
+      const x = await env.ASSETS.fetch(new Request(new URL("/blog-prog/indice.json", request.url)));
+      if (x.status === 200)
+        ind = await x.json();
+    } catch {
+    }
+    return json({ ok: true, articoli: r.results || [], pubblicati: ind.pubblicati || [], programmati: (ind.articoli || []).map((a) => ({ titolo: a.titolo, data: a.data, categoria: a.categoria })), categorie: ind.categorie || [], conModello: !!ind.pubblicati });
+  }
+  if (cosa === "blog" && m === "POST") {
+    const d = await request.json().catch(() => ({}));
+    const id = Number(d.id) || 0;
+    if (d.azione === "elimina") {
+      await D.prepare("DELETE FROM articoli WHERE id = ?").bind(id).run();
+      return json({ ok: true });
+    }
+    const titolo = pulito(d.titolo, 140), testo = pulito(d.testo, 2e4), stato = d.stato === "b" ? "b" : "p";
+    if (!titolo)
+      return json({ ok: false, errore: "manca il titolo" }, 400);
+    if (!testo)
+      return json({ ok: false, errore: "manca il testo" }, 400);
+    let foto = null;
+    const tieni = d.foto === "tieni";
+    if (!tieni && d.foto) {
+      foto = String(d.foto);
+      if (!/^data:image\/(jpeg|webp|png);base64,[A-Za-z0-9+/=]+$/.test(foto) || foto.length > 14e5)
+        return json({ ok: false, errore: "foto non valida o troppo grande" }, 400);
+    }
+    const campi = [titolo, pulito(d.riassunto, 300), pulito(d.categoria, 40), testo, stato, Date.now()];
+    if (id) {
+      const q = tieni ? "UPDATE articoli SET titolo = ?, riassunto = ?, categoria = ?, testo = ?, stato = ?, quando = ? WHERE id = ?" : "UPDATE articoli SET titolo = ?, riassunto = ?, categoria = ?, testo = ?, stato = ?, quando = ?, foto = ? WHERE id = ?";
+      await D.prepare(q).bind(...campi, ...tieni ? [] : [foto], id).run();
+      return json({ ok: true, id });
+    }
+    const base2 = slugDi(titolo);
+    let slug = base2, k = 2;
+    let pub = /* @__PURE__ */ new Set();
+    try {
+      const x = await env.ASSETS.fetch(new Request(new URL("/blog-prog/indice.json", request.url)));
+      if (x.status === 200) {
+        const j = await x.json();
+        pub = new Set([...j.pubblicati || [], ...j.articoli || []].map((a) => a.slug));
+      }
+    } catch {
+    }
+    while (pub.has(slug) || await D.prepare("SELECT 1 FROM articoli WHERE slug = ?").bind(slug).first())
+      slug = base2 + "-" + k++;
+    const r = await D.prepare("INSERT INTO articoli (slug, titolo, riassunto, categoria, testo, stato, quando, foto, data) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)").bind(slug, ...campi, foto, giorno()).run();
+    return json({ ok: true, id: r.meta?.last_row_id, slug });
+  }
+  return json({ ok: false, errore: "non trovato" }, 404);
+}
+__name(onRequest, "onRequest");
+
+// api/avviso.js
+async function onRequestGet5({ env }) {
+  if (!acceso(env, "AVVISO"))
+    return json({}, 200, { "cache-control": "public, max-age=60" });
+  const D = await db(env);
+  const r = await D.prepare("SELECT v FROM impostazioni WHERE k = 'avviso'").first();
+  let a = {};
+  try {
+    a = JSON.parse(r?.v || "{}");
+  } catch {
+  }
+  if (!a.testo || a.fino && a.fino < (/* @__PURE__ */ new Date()).toISOString().slice(0, 10))
+    return json({}, 200, { "cache-control": "public, max-age=60" });
+  return json({ testo: a.testo }, 200, { "cache-control": "public, max-age=60" });
+}
+__name(onRequestGet5, "onRequestGet");
+
+// api/contatto.js
+async function onRequestPost2({ request, env }) {
+  if (!acceso(env, "CONTATTI"))
+    return json({ ok: false, errore: "spento" }, 404);
+  if (!stessoSito(request))
+    return json({ ok: false }, 403);
+  let d;
+  try {
+    d = await request.json();
+  } catch {
+    return json({ ok: false, errore: "dati non validi" }, 400);
+  }
+  if (d.sito)
+    return json({ ok: true });
+  const nome = pulito(d.nome, 80), recapito = pulito(d.recapito, 120), testo = pulito(d.testo, 3e3), pagina = pulito(d.pagina, 200);
+  if (!nome || !recapito || testo.length < 3)
+    return json({ ok: false, errore: "scrivi nome, recapito e messaggio" }, 400);
+  if (!d.privacy)
+    return json({ ok: false, errore: "serve la spunta sulla privacy" }, 400);
+  if (!await umano(env, d.ts, request.headers.get("cf-connecting-ip")))
+    return json({ ok: false, errore: "controllo antispam non riuscito: riprova" }, 403);
+  const D = await db(env);
+  await D.prepare("INSERT INTO messaggi (quando, nome, recapito, testo, pagina) VALUES (?, ?, ?, ?, ?)").bind(Date.now(), nome, recapito, testo, pagina).run();
+  return json({ ok: true });
+}
+__name(onRequestPost2, "onRequestPost");
+
+// api/iscrizione.js
+async function onRequestPost3({ request, env }) {
+  if (!acceso(env, "NOVITA"))
+    return json({ ok: false, errore: "spento" }, 404);
+  if (!stessoSito(request))
+    return json({ ok: false }, 403);
+  let d;
+  try {
+    d = await request.json();
+  } catch {
+    return json({ ok: false }, 400);
+  }
+  if (d.sito)
+    return json({ ok: true });
+  const email = pulito(d.email, 120).toLowerCase(), nome = pulito(d.nome, 80);
+  if (!/^[^\s@<>"']+@[^\s@<>"']+\.[a-z]{2,}$/i.test(email))
+    return json({ ok: false, errore: "scrivi bene l'email" }, 400);
+  if (!d.privacy)
+    return json({ ok: false, errore: "serve la spunta sul consenso" }, 400);
+  if (!await umano(env, d.ts, request.headers.get("cf-connecting-ip")))
+    return json({ ok: false, errore: "controllo antispam non riuscito: riprova" }, 403);
+  const D = await db(env);
+  await D.prepare("INSERT INTO iscritti (email, nome, quando) VALUES (?, ?, ?) ON CONFLICT(email) DO UPDATE SET nome = excluded.nome").bind(email, nome, Date.now()).run();
+  return json({ ok: true });
+}
+__name(onRequestPost3, "onRequestPost");
+
+// _lib/orari.js
+function pzMin(h) {
+  var m = /^(\d{1,2}):(\d{2})$/.exec(String(h || ""));
+  return m ? +m[1] * 60 + +m[2] : -1;
+}
+__name(pzMin, "pzMin");
+function pzOra(n) {
+  var h = n / 60 | 0, m = n % 60;
+  return (h < 10 ? "0" : "") + h + ":" + (m < 10 ? "0" : "") + m;
+}
+__name(pzOra, "pzOra");
+function pzOre(cfg, giorno2, durata, persone, occ, adesso) {
+  var d = /* @__PURE__ */ new Date(giorno2 + "T12:00:00Z");
+  if (isNaN(d))
+    return [];
+  var w = (d.getUTCDay() + 6) % 7, o = (cfg.orari || [])[w];
+  if (!o)
+    return [];
+  var f = cfg.ferie || [];
+  for (var i = 0; i < f.length; i++)
+    if (f[i].dal && giorno2 >= f[i].dal && giorno2 <= (f[i].al || f[i].dal))
+      return [];
+  var oggi = adesso.giorno, lim = /* @__PURE__ */ new Date(oggi + "T12:00:00Z");
+  lim.setUTCDate(lim.getUTCDate() + (+cfg.anticipo || 60));
+  if (giorno2 < oggi || giorno2 > lim.toISOString().slice(0, 10))
+    return [];
+  var passo = Math.max(10, +cfg.passo || 30), posti = Math.max(1, +cfg.posti || 1), tav = cfg.tipo === "tav", dur = tav ? 0 : Math.max(10, +durata || passo);
+  var min = giorno2 === oggi ? adesso.min + (+cfg.minOre || 0) * 60 : -1, out = [];
+  [[o.a, o.c], [o.a2, o.c2]].forEach(function(x) {
+    var a = pzMin(x[0]), c = pzMin(x[1]);
+    if (a < 0 || c <= a)
+      return;
+    for (var t = a; tav ? t <= c - passo : t + dur <= c; t += passo) {
+      var libero = t > min;
+      if (libero) {
+        if (tav) {
+          var p = 0;
+          (occ || []).forEach(function(b) {
+            if (pzMin(b.ora) === t)
+              p += +b.persone || 1;
+          });
+          libero = p + (+persone || 1) <= posti;
+        } else {
+          var n = 0;
+          (occ || []).forEach(function(b) {
+            var s = pzMin(b.ora), e = s + (+b.durata || passo);
+            if (s < t + dur && t < e)
+              n++;
+          });
+          libero = n < posti;
+        }
+      }
+      out.push({ ora: pzOra(t), libero });
+    }
+  });
+  return out;
+}
+__name(pzOre, "pzOre");
+
+// api/prenota.js
+async function regole(request, env) {
+  try {
+    const r = await env.ASSETS.fetch(new Request(new URL("/prenota.json", request.url)));
+    if (r.ok)
+      return await r.json();
+  } catch {
+  }
+  return null;
+}
+__name(regole, "regole");
+var occupate = /* @__PURE__ */ __name(async (D, g) => (await D.prepare("SELECT ora, durata, persone FROM prenotazioni WHERE giorno = ? AND stato != 'annullata'").bind(g).all()).results || [], "occupate");
+async function onRequestGet6({ request, env }) {
+  if (!acceso(env, "PRENOTA"))
+    return json({ ok: false, errore: "spento" }, 404);
+  const g = new URL(request.url).searchParams.get("giorno") || "";
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(g))
+    return json({ ok: false }, 400);
+  const D = await db(env);
+  if (Math.random() < 0.05)
+    await D.prepare("DELETE FROM prenotazioni WHERE giorno < date('now', '-365 days')").run();
+  return json({ ok: true, occupate: await occupate(D, g), adesso: adessoRoma() });
+}
+__name(onRequestGet6, "onRequestGet");
+async function onRequestPost4({ request, env }) {
+  if (!acceso(env, "PRENOTA"))
+    return json({ ok: false, errore: "spento" }, 404);
+  if (!stessoSito(request))
+    return json({ ok: false }, 403);
+  let d;
+  try {
+    d = await request.json();
+  } catch {
+    return json({ ok: false, errore: "dati non validi" }, 400);
+  }
+  if (d.sito)
+    return json({ ok: true });
+  const R = await regole(request, env);
+  if (!R)
+    return json({ ok: false, errore: "prenotazioni non impostate" }, 500);
+  const giorno2 = pulito(d.giorno, 10), ora = pulito(d.ora, 5), nome = pulito(d.nome, 80), tel = pulito(d.tel, 40), note = pulito(d.note, 500);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(giorno2) || !/^\d{2}:\d{2}$/.test(ora))
+    return json({ ok: false, errore: "scegli giorno e ora" }, 400);
+  if (!nome || tel.replace(/\D/g, "").length < 6)
+    return json({ ok: false, errore: "scrivi nome e cellulare" }, 400);
+  if (!d.privacy)
+    return json({ ok: false, errore: "serve la spunta sulla privacy" }, 400);
+  let cosa = "", durata = 0, persone = 1;
+  if (R.tipo === "tav") {
+    persone = Math.max(1, Math.min(+R.maxPers || 10, +d.persone || 0));
+    if (!(+d.persone >= 1))
+      return json({ ok: false, errore: "quante persone?" }, 400);
+    cosa = "Tavolo per " + persone;
+  } else {
+    const s = (R.servizi || []).find((x) => x.t === d.servizio) || ((R.servizi || []).length ? null : { t: "Appuntamento", min: R.passo });
+    if (!s)
+      return json({ ok: false, errore: "scegli il servizio" }, 400);
+    cosa = s.t;
+    durata = +s.min || +R.passo || 30;
+  }
+  if (!await umano(env, d.ts, request.headers.get("cf-connecting-ip")))
+    return json({ ok: false, errore: "controllo antispam non riuscito: riprova" }, 403);
+  const D = await db(env);
+  const libera = pzOre(R, giorno2, durata, persone, await occupate(D, giorno2), adessoRoma()).some((x) => x.ora === ora && x.libero);
+  if (!libera)
+    return json({ ok: false, errore: "quest\u2019ora \xE8 appena stata presa: scegline un\u2019altra", presa: true }, 409);
+  const stato = R.conferma === "io" ? "nuova" : "ok";
+  await D.prepare("INSERT INTO prenotazioni (quando, giorno, ora, durata, persone, cosa, nome, tel, note, stato) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").bind(Date.now(), giorno2, ora, durata, persone, cosa, nome, tel, note, stato).run();
+  return json({ ok: true, stato });
+}
+__name(onRequestPost4, "onRequestPost");
+
+// api/visita.js
+var ROBOT = /bot|crawl|spider|slurp|preview|facebookexternalhit|whatsapp|telegram|headless|lighthouse|pagespeed|curl|wget|python|java\//i;
+function provenienza(r, host) {
+  if (!r)
+    return "Scritto l\u2019indirizzo";
+  let h = "";
+  try {
+    h = new URL(r).host.replace(/^www\./, "");
+  } catch {
+    return "Altro";
+  }
+  if (!h || h === host)
+    return "";
+  if (/google\./.test(h))
+    return "Google";
+  if (/bing\.|duckduckgo|ecosia|yahoo|qwant/.test(h))
+    return "Altri motori di ricerca";
+  if (/facebook|fb\.|instagram|threads/.test(h))
+    return "Facebook e Instagram";
+  if (/chatgpt|openai|perplexity|claude|gemini|copilot/.test(h))
+    return "Intelligenza artificiale";
+  return h.slice(0, 60);
+}
+__name(provenienza, "provenienza");
+async function onRequestPost5({ request, env }) {
+  if (!acceso(env, "VISITE"))
+    return new Response(null, { status: 204 });
+  const ua = request.headers.get("user-agent") || "";
+  if (ROBOT.test(ua))
+    return new Response(null, { status: 204 });
+  let d;
+  try {
+    d = await request.json();
+  } catch {
+    return new Response(null, { status: 204 });
+  }
+  const g = giorno(), host = new URL(request.url).host.replace(/^www\./, ""), righe = [];
+  const conta = /* @__PURE__ */ __name((k) => righe.push(k), "conta");
+  if (d.t === "tel" || d.t === "wa" || d.t === "mail")
+    conta("c:" + d.t);
+  else {
+    const p = pulito(d.p, 150).replace(/[?#].*$/, "") || "/";
+    conta("tot");
+    conta("p:" + p);
+    if (d.d === "t" || d.d !== "c" && /mobile|android|iphone|ipad/i.test(ua))
+      conta("mob");
+    const rif = d.r !== void 0 ? pulito(d.r, 300) : d.f ? "https://" + pulito(d.f, 80) : "";
+    const da = provenienza(rif, host);
+    if (da)
+      conta("d:" + da);
+  }
+  const D = await db(env);
+  await D.batch(righe.map((k) => D.prepare("INSERT INTO visite (giorno, chiave, n) VALUES (?, ?, 1) ON CONFLICT(giorno, chiave) DO UPDATE SET n = n + 1").bind(g, k)));
+  return new Response(null, { status: 204 });
+}
+__name(onRequestPost5, "onRequestPost");
+
+// [[pagina]].js
+async function onRequest2({ request, env, next }) {
+  if (!acceso(env, "MODIFICHE") || !["GET", "HEAD"].includes(request.method))
+    return next();
+  const u = new URL(request.url), pz = u.pathname.split("/").filter(Boolean);
+  if (pz[0] === "blog-prog")
+    return new Response("Pagina non trovata", { status: 404, headers: { "content-type": "text/plain; charset=utf-8" } });
+  if (u.pathname === "/sitemap.xml")
+    return mappa(request, env);
+  const art = pz.length === 2 && pz[0] === "blog" && /^[a-z0-9-]+$/.test(pz[1]);
+  if (pz.length > 1 && !art || pz[0] && !/^[a-z0-9-]+$/.test(pz[0]))
+    return next();
+  const h = new Headers(request.headers);
+  h.delete("if-none-match");
+  h.delete("if-modified-since");
+  let res = await env.ASSETS.fetch(new Request(request.url, { method: request.method, headers: h }));
+  if (art && res.status === 404) {
+    try {
+      const bl = await env.ASSETS.fetch(new URL("/blog/", request.url));
+      if (bl.status !== 200)
+        return res;
+    } catch {
+      return res;
+    }
+    try {
+      const p = await paginaArticolo(env, request, await db(env), pz[1]);
+      if (p)
+        return p;
+    } catch {
+    }
+    return res;
+  }
+  if (!(res.headers.get("content-type") || "").includes("text/html") || res.status !== 200)
+    return res;
+  let righe = [], blog = [];
+  try {
+    const D = await db(env);
+    righe = (await D.prepare("SELECT id, chiave, tipo, valore, quando FROM modifiche WHERE pagina = ?").bind(pz[0] || "").all()).results || [];
+    if (!art)
+      blog = await daMostrare(env, request, D);
+  } catch {
+    return res;
+  }
+  const out = new Headers(res.headers);
+  out.delete("etag");
+  out.delete("last-modified");
+  out.set("cache-control", "no-cache");
+  if (!righe.length && !blog.length)
+    return new Response(res.body, { status: 200, headers: out });
+  const T = /* @__PURE__ */ new Map(), F = /* @__PURE__ */ new Map();
+  for (const r of righe)
+    (r.tipo === "f" ? F : T).set(r.chiave, r.tipo === "f" ? `/api/modifiche/${r.id}-${r.quando}` : r.valore);
+  let rw = new HTMLRewriter().on("[data-dm]", { element(e) {
+    const v = T.get(e.getAttribute("data-dm"));
+    if (v != null)
+      e.setInnerContent(v);
+  } }).on("img[data-dmf]", { element(e) {
+    const v = F.get(e.getAttribute("data-dmf"));
+    if (v) {
+      e.setAttribute("src", v);
+      e.removeAttribute("srcset");
+      e.removeAttribute("sizes");
+    }
+  } });
+  if (blog.length) {
+    let max = 3, messi = 0, gia = 0;
+    const gia2 = /* @__PURE__ */ new Set();
+    rw = rw.on(".blg-el", { element(e) {
+      e.prepend(blog.map((a) => scheda(a)).join(""), { html: true });
+    } }).on(".blg-el > p.blg-r", { element(e) {
+      e.remove();
+    } }).on("[data-blg-vuoto]", { element(e) {
+      e.removeAttribute("hidden");
+      e.removeAttribute("data-blg-vuoto");
+    } }).on('meta[name="robots"][data-blog-vuoto]', { element(e) {
+      e.remove();
+    } }).on(".blg-ult", { element(e) {
+      max = +e.getAttribute("data-n") || 3;
+      messi = Math.min(max, blog.length);
+      gia = 0;
+      e.prepend(blog.slice(0, messi).map((a) => scheda(a, "h3")).join(""), { html: true });
+    } }).on(".blg-ult > .blg-art", { element(e) {
+      gia++;
+      if (messi + gia > max)
+        e.remove();
+    } }).on(".blg-cat button", { element(e) {
+      gia2.add(e.getAttribute("data-c") || "");
+    } }).on(".blg-cat", { element(e) {
+      e.onEndTag((t) => {
+        const c = [...new Set(blog.map((a) => a.categoria).filter((x) => x && !gia2.has(x)))];
+        if (c.length)
+          t.before(c.map((x) => `<button type="button" data-c="${escH(x)}" aria-pressed="false">${escH(x)}</button>`).join(""), { html: true });
+      });
+    } });
+  }
+  return rw.transform(new Response(res.body, { status: 200, headers: out }));
+}
+__name(onRequest2, "onRequest");
+async function mappa(request, env) {
+  const res = await env.ASSETS.fetch(request);
+  if (res.status !== 200)
+    return res;
+  let blog = [];
+  try {
+    blog = await daMostrare(env, request, await db(env));
+  } catch {
+  }
+  if (!blog.length)
+    return res;
+  try {
+    const bl = await env.ASSETS.fetch(new URL("/blog/", request.url));
+    if (bl.status !== 200)
+      return res;
+  } catch {
+    return res;
+  }
+  const o = new URL(request.url).origin;
+  let x = await res.text();
+  const nuove = blog.filter((a) => !x.includes(`<loc>${o}/blog/${a.slug}/</loc>`)).map((a) => `  <url><loc>${o}/blog/${a.slug}/</loc><lastmod>${a.data}</lastmod></url>`).join("\n");
+  const el = x.includes(`<loc>${o}/blog/</loc>`) ? "" : `  <url><loc>${o}/blog/</loc></url>
+`;
+  if (nuove || el)
+    x = x.replace("</urlset>", el + nuove + "\n</urlset>");
+  return new Response(x, { status: 200, headers: { "content-type": "application/xml; charset=utf-8", "cache-control": "no-cache" } });
+}
+__name(mappa, "mappa");
+
+// ../.wrangler/tmp/pages-ELlBDR/functionsRoutes-0.39511526664732477.mjs
+var routes = [
+  {
+    routePath: "/api/blog/foto/:id",
+    mountPath: "/api/blog/foto",
+    method: "GET",
+    middlewares: [],
+    modules: [onRequestGet]
+  },
+  {
+    routePath: "/api/negozio/ordine",
+    mountPath: "/api/negozio",
+    method: "POST",
+    middlewares: [],
+    modules: [onRequestPost]
+  },
+  {
+    routePath: "/api/negozio/paypal",
+    mountPath: "/api/negozio",
+    method: "GET",
+    middlewares: [],
+    modules: [onRequestGet2]
+  },
+  {
+    routePath: "/api/negozio/stato",
+    mountPath: "/api/negozio",
+    method: "GET",
+    middlewares: [],
+    modules: [onRequestGet3]
+  },
+  {
+    routePath: "/api/modifiche/:id",
+    mountPath: "/api/modifiche",
+    method: "GET",
+    middlewares: [],
+    modules: [onRequestGet4]
+  },
+  {
+    routePath: "/api/admin/:cosa*",
+    mountPath: "/api/admin",
+    method: "",
+    middlewares: [],
+    modules: [onRequest]
+  },
+  {
+    routePath: "/api/avviso",
+    mountPath: "/api",
+    method: "GET",
+    middlewares: [],
+    modules: [onRequestGet5]
+  },
+  {
+    routePath: "/api/contatto",
+    mountPath: "/api",
+    method: "POST",
+    middlewares: [],
+    modules: [onRequestPost2]
+  },
+  {
+    routePath: "/api/iscrizione",
+    mountPath: "/api",
+    method: "POST",
+    middlewares: [],
+    modules: [onRequestPost3]
+  },
+  {
+    routePath: "/api/prenota",
+    mountPath: "/api",
+    method: "GET",
+    middlewares: [],
+    modules: [onRequestGet6]
+  },
+  {
+    routePath: "/api/prenota",
+    mountPath: "/api",
+    method: "POST",
+    middlewares: [],
+    modules: [onRequestPost4]
+  },
+  {
+    routePath: "/api/visita",
+    mountPath: "/api",
+    method: "POST",
+    middlewares: [],
+    modules: [onRequestPost5]
+  },
+  {
+    routePath: "/:pagina*",
+    mountPath: "/",
+    method: "",
+    middlewares: [],
+    modules: [onRequest2]
+  }
+];
+
+// ../../../home/claude/.npm/_npx/0eedb5afd4158ff3/node_modules/path-to-regexp/dist.es2015/index.js
+function lexer(str) {
+  var tokens = [];
+  var i = 0;
+  while (i < str.length) {
+    var char = str[i];
+    if (char === "*" || char === "+" || char === "?") {
+      tokens.push({ type: "MODIFIER", index: i, value: str[i++] });
+      continue;
+    }
+    if (char === "\\") {
+      tokens.push({ type: "ESCAPED_CHAR", index: i++, value: str[i++] });
+      continue;
+    }
+    if (char === "{") {
+      tokens.push({ type: "OPEN", index: i, value: str[i++] });
+      continue;
+    }
+    if (char === "}") {
+      tokens.push({ type: "CLOSE", index: i, value: str[i++] });
+      continue;
+    }
+    if (char === ":") {
+      var name = "";
+      var j = i + 1;
+      while (j < str.length) {
+        var code = str.charCodeAt(j);
+        if (
+          // `0-9`
+          code >= 48 && code <= 57 || // `A-Z`
+          code >= 65 && code <= 90 || // `a-z`
+          code >= 97 && code <= 122 || // `_`
+          code === 95
+        ) {
+          name += str[j++];
+          continue;
+        }
+        break;
+      }
+      if (!name)
+        throw new TypeError("Missing parameter name at ".concat(i));
+      tokens.push({ type: "NAME", index: i, value: name });
+      i = j;
+      continue;
+    }
+    if (char === "(") {
+      var count = 1;
+      var pattern = "";
+      var j = i + 1;
+      if (str[j] === "?") {
+        throw new TypeError('Pattern cannot start with "?" at '.concat(j));
+      }
+      while (j < str.length) {
+        if (str[j] === "\\") {
+          pattern += str[j++] + str[j++];
+          continue;
+        }
+        if (str[j] === ")") {
+          count--;
+          if (count === 0) {
+            j++;
+            break;
+          }
+        } else if (str[j] === "(") {
+          count++;
+          if (str[j + 1] !== "?") {
+            throw new TypeError("Capturing groups are not allowed at ".concat(j));
+          }
+        }
+        pattern += str[j++];
+      }
+      if (count)
+        throw new TypeError("Unbalanced pattern at ".concat(i));
+      if (!pattern)
+        throw new TypeError("Missing pattern at ".concat(i));
+      tokens.push({ type: "PATTERN", index: i, value: pattern });
+      i = j;
+      continue;
+    }
+    tokens.push({ type: "CHAR", index: i, value: str[i++] });
+  }
+  tokens.push({ type: "END", index: i, value: "" });
+  return tokens;
+}
+__name(lexer, "lexer");
+function parse(str, options) {
+  if (options === void 0) {
+    options = {};
+  }
+  var tokens = lexer(str);
+  var _a = options.prefixes, prefixes = _a === void 0 ? "./" : _a, _b = options.delimiter, delimiter = _b === void 0 ? "/#?" : _b;
+  var result = [];
+  var key = 0;
+  var i = 0;
+  var path = "";
+  var tryConsume = /* @__PURE__ */ __name(function(type) {
+    if (i < tokens.length && tokens[i].type === type)
+      return tokens[i++].value;
+  }, "tryConsume");
+  var mustConsume = /* @__PURE__ */ __name(function(type) {
+    var value2 = tryConsume(type);
+    if (value2 !== void 0)
+      return value2;
+    var _a2 = tokens[i], nextType = _a2.type, index = _a2.index;
+    throw new TypeError("Unexpected ".concat(nextType, " at ").concat(index, ", expected ").concat(type));
+  }, "mustConsume");
+  var consumeText = /* @__PURE__ */ __name(function() {
+    var result2 = "";
+    var value2;
+    while (value2 = tryConsume("CHAR") || tryConsume("ESCAPED_CHAR")) {
+      result2 += value2;
+    }
+    return result2;
+  }, "consumeText");
+  var isSafe = /* @__PURE__ */ __name(function(value2) {
+    for (var _i = 0, delimiter_1 = delimiter; _i < delimiter_1.length; _i++) {
+      var char2 = delimiter_1[_i];
+      if (value2.indexOf(char2) > -1)
+        return true;
+    }
+    return false;
+  }, "isSafe");
+  var safePattern = /* @__PURE__ */ __name(function(prefix2) {
+    var prev = result[result.length - 1];
+    var prevText = prefix2 || (prev && typeof prev === "string" ? prev : "");
+    if (prev && !prevText) {
+      throw new TypeError('Must have text between two parameters, missing text after "'.concat(prev.name, '"'));
+    }
+    if (!prevText || isSafe(prevText))
+      return "[^".concat(escapeString(delimiter), "]+?");
+    return "(?:(?!".concat(escapeString(prevText), ")[^").concat(escapeString(delimiter), "])+?");
+  }, "safePattern");
+  while (i < tokens.length) {
+    var char = tryConsume("CHAR");
+    var name = tryConsume("NAME");
+    var pattern = tryConsume("PATTERN");
+    if (name || pattern) {
+      var prefix = char || "";
+      if (prefixes.indexOf(prefix) === -1) {
+        path += prefix;
+        prefix = "";
+      }
+      if (path) {
+        result.push(path);
+        path = "";
+      }
+      result.push({
+        name: name || key++,
+        prefix,
+        suffix: "",
+        pattern: pattern || safePattern(prefix),
+        modifier: tryConsume("MODIFIER") || ""
+      });
+      continue;
+    }
+    var value = char || tryConsume("ESCAPED_CHAR");
+    if (value) {
+      path += value;
+      continue;
+    }
+    if (path) {
+      result.push(path);
+      path = "";
+    }
+    var open = tryConsume("OPEN");
+    if (open) {
+      var prefix = consumeText();
+      var name_1 = tryConsume("NAME") || "";
+      var pattern_1 = tryConsume("PATTERN") || "";
+      var suffix = consumeText();
+      mustConsume("CLOSE");
+      result.push({
+        name: name_1 || (pattern_1 ? key++ : ""),
+        pattern: name_1 && !pattern_1 ? safePattern(prefix) : pattern_1,
+        prefix,
+        suffix,
+        modifier: tryConsume("MODIFIER") || ""
+      });
+      continue;
+    }
+    mustConsume("END");
+  }
+  return result;
+}
+__name(parse, "parse");
+function match(str, options) {
+  var keys = [];
+  var re = pathToRegexp(str, keys, options);
+  return regexpToFunction(re, keys, options);
+}
+__name(match, "match");
+function regexpToFunction(re, keys, options) {
+  if (options === void 0) {
+    options = {};
+  }
+  var _a = options.decode, decode = _a === void 0 ? function(x) {
+    return x;
+  } : _a;
+  return function(pathname) {
+    var m = re.exec(pathname);
+    if (!m)
+      return false;
+    var path = m[0], index = m.index;
+    var params = /* @__PURE__ */ Object.create(null);
+    var _loop_1 = /* @__PURE__ */ __name(function(i2) {
+      if (m[i2] === void 0)
+        return "continue";
+      var key = keys[i2 - 1];
+      if (key.modifier === "*" || key.modifier === "+") {
+        params[key.name] = m[i2].split(key.prefix + key.suffix).map(function(value) {
+          return decode(value, key);
+        });
+      } else {
+        params[key.name] = decode(m[i2], key);
+      }
+    }, "_loop_1");
+    for (var i = 1; i < m.length; i++) {
+      _loop_1(i);
+    }
+    return { path, index, params };
+  };
+}
+__name(regexpToFunction, "regexpToFunction");
+function escapeString(str) {
+  return str.replace(/([.+*?=^!:${}()[\]|/\\])/g, "\\$1");
+}
+__name(escapeString, "escapeString");
+function flags(options) {
+  return options && options.sensitive ? "" : "i";
+}
+__name(flags, "flags");
+function regexpToRegexp(path, keys) {
+  if (!keys)
+    return path;
+  var groupsRegex = /\((?:\?<(.*?)>)?(?!\?)/g;
+  var index = 0;
+  var execResult = groupsRegex.exec(path.source);
+  while (execResult) {
+    keys.push({
+      // Use parenthesized substring match if available, index otherwise
+      name: execResult[1] || index++,
+      prefix: "",
+      suffix: "",
+      modifier: "",
+      pattern: ""
+    });
+    execResult = groupsRegex.exec(path.source);
+  }
+  return path;
+}
+__name(regexpToRegexp, "regexpToRegexp");
+function arrayToRegexp(paths, keys, options) {
+  var parts = paths.map(function(path) {
+    return pathToRegexp(path, keys, options).source;
+  });
+  return new RegExp("(?:".concat(parts.join("|"), ")"), flags(options));
+}
+__name(arrayToRegexp, "arrayToRegexp");
+function stringToRegexp(path, keys, options) {
+  return tokensToRegexp(parse(path, options), keys, options);
+}
+__name(stringToRegexp, "stringToRegexp");
+function tokensToRegexp(tokens, keys, options) {
+  if (options === void 0) {
+    options = {};
+  }
+  var _a = options.strict, strict = _a === void 0 ? false : _a, _b = options.start, start = _b === void 0 ? true : _b, _c = options.end, end = _c === void 0 ? true : _c, _d = options.encode, encode = _d === void 0 ? function(x) {
+    return x;
+  } : _d, _e = options.delimiter, delimiter = _e === void 0 ? "/#?" : _e, _f = options.endsWith, endsWith = _f === void 0 ? "" : _f;
+  var endsWithRe = "[".concat(escapeString(endsWith), "]|$");
+  var delimiterRe = "[".concat(escapeString(delimiter), "]");
+  var route = start ? "^" : "";
+  for (var _i = 0, tokens_1 = tokens; _i < tokens_1.length; _i++) {
+    var token = tokens_1[_i];
+    if (typeof token === "string") {
+      route += escapeString(encode(token));
+    } else {
+      var prefix = escapeString(encode(token.prefix));
+      var suffix = escapeString(encode(token.suffix));
+      if (token.pattern) {
+        if (keys)
+          keys.push(token);
+        if (prefix || suffix) {
+          if (token.modifier === "+" || token.modifier === "*") {
+            var mod = token.modifier === "*" ? "?" : "";
+            route += "(?:".concat(prefix, "((?:").concat(token.pattern, ")(?:").concat(suffix).concat(prefix, "(?:").concat(token.pattern, "))*)").concat(suffix, ")").concat(mod);
+          } else {
+            route += "(?:".concat(prefix, "(").concat(token.pattern, ")").concat(suffix, ")").concat(token.modifier);
+          }
+        } else {
+          if (token.modifier === "+" || token.modifier === "*") {
+            throw new TypeError('Can not repeat "'.concat(token.name, '" without a prefix and suffix'));
+          }
+          route += "(".concat(token.pattern, ")").concat(token.modifier);
+        }
+      } else {
+        route += "(?:".concat(prefix).concat(suffix, ")").concat(token.modifier);
+      }
+    }
+  }
+  if (end) {
+    if (!strict)
+      route += "".concat(delimiterRe, "?");
+    route += !options.endsWith ? "$" : "(?=".concat(endsWithRe, ")");
+  } else {
+    var endToken = tokens[tokens.length - 1];
+    var isEndDelimited = typeof endToken === "string" ? delimiterRe.indexOf(endToken[endToken.length - 1]) > -1 : endToken === void 0;
+    if (!strict) {
+      route += "(?:".concat(delimiterRe, "(?=").concat(endsWithRe, "))?");
+    }
+    if (!isEndDelimited) {
+      route += "(?=".concat(delimiterRe, "|").concat(endsWithRe, ")");
+    }
+  }
+  return new RegExp(route, flags(options));
+}
+__name(tokensToRegexp, "tokensToRegexp");
+function pathToRegexp(path, keys, options) {
+  if (path instanceof RegExp)
+    return regexpToRegexp(path, keys);
+  if (Array.isArray(path))
+    return arrayToRegexp(path, keys, options);
+  return stringToRegexp(path, keys, options);
+}
+__name(pathToRegexp, "pathToRegexp");
+
+// ../../../home/claude/.npm/_npx/0eedb5afd4158ff3/node_modules/wrangler/templates/pages-template-worker.ts
+var escapeRegex = /[.+?^${}()|[\]\\]/g;
+function* executeRequest(request) {
+  const requestPath = new URL(request.url).pathname;
+  for (const route of [...routes].reverse()) {
+    if (route.method && route.method !== request.method) {
+      continue;
+    }
+    const routeMatcher = match(route.routePath.replace(escapeRegex, "\\$&"), {
+      end: false
+    });
+    const mountMatcher = match(route.mountPath.replace(escapeRegex, "\\$&"), {
+      end: false
+    });
+    const matchResult = routeMatcher(requestPath);
+    const mountMatchResult = mountMatcher(requestPath);
+    if (matchResult && mountMatchResult) {
+      for (const handler of route.middlewares.flat()) {
+        yield {
+          handler,
+          params: matchResult.params,
+          path: mountMatchResult.path
+        };
+      }
+    }
+  }
+  for (const route of routes) {
+    if (route.method && route.method !== request.method) {
+      continue;
+    }
+    const routeMatcher = match(route.routePath.replace(escapeRegex, "\\$&"), {
+      end: true
+    });
+    const mountMatcher = match(route.mountPath.replace(escapeRegex, "\\$&"), {
+      end: false
+    });
+    const matchResult = routeMatcher(requestPath);
+    const mountMatchResult = mountMatcher(requestPath);
+    if (matchResult && mountMatchResult && route.modules.length) {
+      for (const handler of route.modules.flat()) {
+        yield {
+          handler,
+          params: matchResult.params,
+          path: matchResult.path
+        };
+      }
+      break;
+    }
+  }
+}
+__name(executeRequest, "executeRequest");
+var pages_template_worker_default = {
+  async fetch(originalRequest, env, workerContext) {
+    let request = originalRequest;
+    const handlerIterator = executeRequest(request);
+    let data = {};
+    let isFailOpen = false;
+    const next = /* @__PURE__ */ __name(async (input, init) => {
+      if (input !== void 0) {
+        let url = input;
+        if (typeof input === "string") {
+          url = new URL(input, request.url).toString();
+        }
+        request = new Request(url, init);
+      }
+      const result = handlerIterator.next();
+      if (result.done === false) {
+        const { handler, params, path } = result.value;
+        const context = {
+          request: new Request(request.clone()),
+          functionPath: path,
+          next,
+          params,
+          get data() {
+            return data;
+          },
+          set data(value) {
+            if (typeof value !== "object" || value === null) {
+              throw new Error("context.data must be an object");
+            }
+            data = value;
+          },
+          env,
+          waitUntil: workerContext.waitUntil.bind(workerContext),
+          passThroughOnException: () => {
+            isFailOpen = true;
+          }
+        };
+        const response = await handler(context);
+        if (!(response instanceof Response)) {
+          throw new Error("Your Pages function should return a Response");
+        }
+        return cloneResponse(response);
+      } else if ("ASSETS") {
+        const response = await env["ASSETS"].fetch(request);
+        return cloneResponse(response);
+      } else {
+        const response = await fetch(request);
+        return cloneResponse(response);
+      }
+    }, "next");
+    try {
+      return await next();
+    } catch (error) {
+      if (isFailOpen) {
+        const response = await env["ASSETS"].fetch(request);
+        return cloneResponse(response);
+      }
+      throw error;
+    }
+  }
+};
+var cloneResponse = /* @__PURE__ */ __name((response) => (
+  // https://fetch.spec.whatwg.org/#null-body-status
+  new Response(
+    [101, 204, 205, 304].includes(response.status) ? null : response.body,
+    response
+  )
+), "cloneResponse");
+export {
+  pages_template_worker_default as default
+};
+
+------formdata-undici-041618432514--

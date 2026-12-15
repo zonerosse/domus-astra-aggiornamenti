@@ -1,0 +1,271 @@
+/* Domus Astra · area riservata dei Servizi del sito (anteprima 137) */
+(function () {
+  var $ = function (s) { return document.querySelector(s); }, V = $('#vista'), stato = null;
+  var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
+  var api = function (u, d) { return fetch('/api/admin/' + u, d ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(d) } : {}).then(function (r) { return r.json(); }); };
+  var quando = function (t) { var d = new Date(t), o = new Date(); var g = d.toDateString() === o.toDateString() ? 'oggi' : d.toDateString() === new Date(o - 864e5).toDateString() ? 'ieri' : d.toLocaleDateString('it-IT'); return g + ' ' + d.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' }); };
+  var SCHEDE = [['ordini', 'Ordini', 'negozio'], ['prenotazioni', 'Prenotazioni', 'prenota'], ['modifica', 'Modifica il sito', 'modifiche'], ['blog', 'Blog', 'modifiche'], ['messaggi', 'Messaggi', 'contatti'], ['visite', 'Visite', 'visite'], ['iscritti', 'Iscritti alle novità', 'novita'], ['avviso', 'Avviso sul sito', 'avviso']];
+  function schede(att) {
+    var t = $('#tab'); t.innerHTML = '';
+    SCHEDE.filter(function (s) { return stato.servizi[s[2]]; }).forEach(function (s) {
+      var b = document.createElement('button'); b.textContent = s[1]; b.className = s[0] === att ? 'on' : ''; b.onclick = function () { apri(s[0]); }; t.appendChild(b);
+    });
+  }
+  function apri(k) { if (k !== 'modifica') { MO.pg = null; barra(); } schede(k); location.hash = k; V.innerHTML = '<p class="ad-n">Carico…</p>'; ({ ordini: ordini, prenotazioni: prenotazioni, modifica: modifica, blog: blog, messaggi: messaggi, visite: visite, iscritti: iscritti, avviso: avviso })[k](); }
+  /* Modifiche dal telefono (anteprima 158): la pagina vera in una cornice, i pezzi modificabili segnati (data-dm testi, data-dmf foto);
+     si tocca, si cambia, «Pubblica» li manda al server, che li mette nella pagina al posto di quelli pubblicati */
+  var MO = { pg: null, bozza: {}, pubb: {}, fatto: '' };
+  var ICO = { pag: '<svg viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z"/><path d="M9 12h7M9 16h7"/></svg>', casa: '<svg viewBox="0 0 24 24"><path d="M3 11l9-7 9 7v9H3z"/></svg>' };
+  function modifica() {
+    MO.pg = null; MO.bozza = {}; barra();
+    Promise.all([fetch('/modifica.json', { cache: 'no-store' }).then(function (r) { return r.json(); }), api('modifiche?pagina=')]).then(function (x) {
+      var P = (x[0].pagine || []), N = {}; (x[1].perPagina || []).forEach(function (r) { N[r.pagina] = r.n; });
+      V.innerHTML = (MO.fatto ? '<div class="mo-ok">' + esc(MO.fatto) + '</div>' : '') + '<p class="mo-via">Modifica il sito</p><p class="mo-nota">Tocca una pagina, poi il testo o la foto da cambiare. Le modifiche vanno online appena tocchi «Pubblica».</p>'
+        + P.map(function (p) { return '<button class="mo-pg" data-pg="' + esc(p.slug) + '"><span class="mo-ic">' + (p.slug ? ICO.pag : ICO.casa) + '</span><span>' + esc(p.nome) + '<small>' + (N[p.slug] ? N[p.slug] + (N[p.slug] == 1 ? ' modifica fatta da qui' : ' modifiche fatte da qui') : 'come pubblicata') + '</small></span><b aria-hidden="true">›</b></button>'; }).join('');
+      MO.fatto = '';
+      V.querySelectorAll('[data-pg]').forEach(function (b) { b.onclick = function () { var p = P.find(function (y) { return y.slug === b.dataset.pg; }); pagina(p); }; });
+    }).catch(function () { V.innerHTML = '<p class="ad-n">Non trovo l’elenco delle pagine: rimetti online il sito da Domus Astra con «Modifiche dal telefono» acceso.</p>'; });
+  }
+  function pagina(p) {
+    MO.pg = p; MO.bozza = {};
+    V.innerHTML = '<button class="mo-ind" id="moInd">‹ Tutte le pagine</button><p class="mo-via">Modifica il sito › ' + esc(p.nome) + '</p>'
+      + '<p class="mo-nota">Tocca un pezzo segnato con il tratteggio blu. Quelli in verde sono cambiati e aspettano «Pubblica».</p><div class="mo-cornice"><iframe id="moF" title="' + esc(p.nome) + '"></iframe></div>';
+    $('#moInd').onclick = function () { if (conta() && !confirm('Hai modifiche non pubblicate: le perdi. Torni alle pagine?')) return; modifica(); };
+    api('modifiche?pagina=' + encodeURIComponent(p.slug)).then(function (j) { MO.pubb = {}; (j.modifiche || []).forEach(function (r) { MO.pubb[r.chiave] = r; }); carica(); });
+  }
+  function carica() {
+    var f = $('#moF'); if (!f) return;
+    f.onload = function () {
+      var d = f.contentDocument; if (!d) return;
+      var s = d.createElement('style'); s.textContent = '[data-dm],img[data-dmf]{outline:2px dashed #3b82f6!important;outline-offset:3px;cursor:pointer!important}.dm-mod{outline-color:#16a34a!important}*{animation:none!important}.fx-w,.fx-t,[class*="fx-"]{opacity:1!important;transform:none!important}';
+      d.head.appendChild(s);
+      Object.keys(MO.bozza).forEach(function (k) { metti(k); });
+      d.addEventListener('click', function (e) {
+        var el = e.target.closest && e.target.closest('[data-dm],img[data-dmf]'); e.preventDefault(); e.stopPropagation();
+        if (el) foglio(el.getAttribute('data-dm') ? { k: el.getAttribute('data-dm'), t: 't', el: el } : { k: el.getAttribute('data-dmf'), t: 'f', el: el });
+      }, true);
+      d.addEventListener('submit', function (e) { e.preventDefault(); }, true);
+    };
+    f.src = MO.pg.url + '?modifica=' + Date.now();
+  }
+  function conta() { return Object.keys(MO.bozza).length; }
+  function metti(k) {
+    var d = $('#moF') && $('#moF').contentDocument, b = MO.bozza[k]; if (!d || !b) return;
+    if (b.tipo === 't') d.querySelectorAll('[data-dm]').forEach(function (e) { if (e.getAttribute('data-dm') === k) { e.textContent = b.valore; e.classList.add('dm-mod'); } });
+    else d.querySelectorAll('img[data-dmf]').forEach(function (e) { if (e.getAttribute('data-dmf') === k) { e.removeAttribute('srcset'); e.removeAttribute('sizes'); e.src = b.valore; e.classList.add('dm-mod'); } });
+  }
+  function barra() {
+    var g = $('#moGiu'); if (!g) { g = document.createElement('div'); g.id = 'moGiu'; g.className = 'mo-giu'; document.body.appendChild(g); }
+    var n = conta(); if (!MO.pg) { g.hidden = true; document.body.classList.remove('mo-con-giu'); return; }
+    g.hidden = false; document.body.classList.add('mo-con-giu');
+    g.innerHTML = '<div class="mo-st">' + (n ? '<b>' + n + (n == 1 ? ' modifica' : ' modifiche') + '</b> da pubblicare' : 'Nessuna modifica da pubblicare') + '</div><button id="moAnn"' + (n ? '' : ' disabled') + '>Annulla</button><button class="bt" id="moPub"' + (n ? '' : ' disabled') + '>Pubblica</button>';
+    $('#moAnn').onclick = function () { MO.bozza = {}; barra(); carica(); };
+    $('#moPub').onclick = function () {
+      var b = this; b.disabled = true; b.innerHTML = '<span class="mo-spin"></span>Pubblico…';
+      var voci = Object.keys(MO.bozza).map(function (k) { return { chiave: k, tipo: MO.bozza[k].tipo, valore: MO.bozza[k].valore }; });
+      api('modifiche', { azione: 'salva', pagina: MO.pg.slug, voci: voci }).then(function (j) {
+        if (!j.ok) { alert('Non sono riuscito a pubblicare: ' + (j.errore || 'riprova')); barra(); return; }
+        MO.fatto = 'Fatto: le modifiche di «' + MO.pg.nome + '» sono online. Quando riapri il sito in Domus Astra sul PC, arrivano anche nel progetto.'; MO.bozza = {}; modifica();
+      }).catch(function () { alert('La connessione non ha risposto: le modifiche non sono partite. Riprova.'); barra(); });
+    };
+  }
+  function foglio(x) {
+    var o = document.createElement('div'); o.className = 'mo-ombra'; var f = document.createElement('div'); f.className = 'mo-foglio'; f.setAttribute('role', 'dialog'); f.setAttribute('aria-label', x.t === 't' ? 'Cambia il testo' : 'Cambia la foto');
+    var chiudi = function () { o.remove(); f.remove(); };
+    o.onclick = chiudi;
+    var gia = MO.pubb[x.k] ? '<p class="mo-pr"><button class="mo-l" id="moOrig">Rimetti com’era prima</button></p>' : '';
+    if (x.t === 't') {
+      var lungo = x.el.textContent.length > 80;
+      f.innerHTML = '<h4>Cambia il testo</h4><textarea id="moTx" rows="' + (lungo ? 6 : /@\d+$/.test(x.k) ? 1 : 2) + '" maxlength="2000"></textarea><div class="mo-riga"><button id="moNo">Chiudi</button><button class="bt" id="moOk">Fatto</button></div>' + gia;
+      document.body.appendChild(o); document.body.appendChild(f);
+      var tx = $('#moTx'); tx.value = x.el.textContent; tx.focus();
+      $('#moOk').onclick = function () { var v = tx.value.trim(); if (/@\d+$/.test(x.k)) v = v.replace(/\s*\n+\s*/g, ' '); if (!v) { tx.focus(); return; } if (v !== x.el.textContent || MO.bozza[x.k]) { MO.bozza[x.k] = { tipo: 't', valore: v }; metti(x.k); barra(); } chiudi(); };
+    } else {
+      f.innerHTML = '<h4>Cambia la foto</h4><label class="bt mo-file">Scegli una foto o scattala<input type="file" accept="image/*" id="moIn"></label><p class="mo-pr" id="moSt">La foto viene rimpicciolita e alleggerita da sola prima di partire.</p><div class="mo-riga"><button id="moNo">Chiudi</button></div>' + gia;
+      document.body.appendChild(o); document.body.appendChild(f);
+      $('#moIn').onchange = function () {
+        var fi = this.files && this.files[0]; if (!fi) return; $('#moSt').innerHTML = '<span class="mo-spin scuro"></span>Preparo la foto…';
+        var im = new Image(), u = URL.createObjectURL(fi);
+        im.onload = function () {
+          var m = 1600, w = im.naturalWidth, h = im.naturalHeight, r = Math.min(1, m / Math.max(w, h)), c = document.createElement('canvas'); c.width = Math.round(w * r); c.height = Math.round(h * r);
+          c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); URL.revokeObjectURL(u);
+          var q = 0.82, du = c.toDataURL('image/jpeg', q); while (du.length > 1300000 && q > 0.4) { q -= 0.1; du = c.toDataURL('image/jpeg', q); }
+          MO.bozza[x.k] = { tipo: 'f', valore: du }; metti(x.k); barra(); chiudi();
+        };
+        im.onerror = function () { $('#moSt').textContent = 'Questa foto non si apre: scegline un’altra (JPG o PNG).'; };
+        im.src = u;
+      };
+    }
+    $('#moNo').onclick = chiudi;
+    var or = $('#moOrig'); if (or) or.onclick = function () { if (!confirm('Torna il testo o la foto pubblicati con il sito. Va bene?')) return; api('modifiche', { azione: 'togli', pagina: MO.pg.slug, chiave: x.k }).then(function () { delete MO.bozza[x.k]; delete MO.pubb[x.k]; chiudi(); barra(); carica(); }); };
+  }
+  function messaggi() {
+    api('messaggi').then(function (j) {
+      var m = j.messaggi || []; if (!m.length) { V.innerHTML = '<p class="ad-n">Ancora nessun messaggio. Quando qualcuno scrive dal modulo contatti del sito, lo trovi qui.</p>'; return; }
+      V.innerHTML = m.map(function (x) {
+        var r = x.recapito || '', tel = r.replace(/[^\d+]/g, ''), mail = /@/.test(r);
+        var az = (mail ? '<a href="mailto:' + esc(r) + '">Rispondi per email</a>' : tel.length >= 8 ? '<a href="https://wa.me/' + esc(tel.replace(/^\+/, '').replace(/^(?=3)/, '39')) + '" target="_blank" rel="noopener">Rispondi su WhatsApp</a><a href="tel:' + esc(tel) + '">Chiama</a>' : '')
+          + '<button data-l="' + x.id + '">' + (x.letto ? 'Segna come nuovo' : 'Segna come letto') + '</button><button data-e="' + x.id + '">Elimina</button>';
+        return '<div class="msg' + (x.letto ? '' : ' nuovo') + '"><div class="h"><b>' + esc(x.nome) + '</b>' + (x.letto ? '' : '<span class="nv">NUOVO</span>') + '<small>' + quando(x.quando) + '</small></div><div class="rec">' + esc(r) + (x.pagina ? ' · dalla pagina ' + esc(x.pagina) : '') + '</div><p>' + esc(x.testo) + '</p><div class="az">' + az + '</div></div>';
+      }).join('');
+      V.querySelectorAll('[data-l]').forEach(function (b) { b.onclick = function () { var x = m.find(function (y) { return y.id == b.dataset.l; }); api('messaggi', { azione: 'letto', id: x.id, letto: !x.letto }).then(messaggi); }; });
+      V.querySelectorAll('[data-e]').forEach(function (b) { b.onclick = function () { if (confirm('Elimini questo messaggio? Non si recupera.')) api('messaggi', { azione: 'elimina', id: +b.dataset.e }).then(messaggi); }; });
+    });
+  }
+  /* Prenotazioni (anteprima 153): i prossimi 14 giorni, le nuove in rosso finché non le confermi */
+  var GS = ['dom', 'lun', 'mar', 'mer', 'gio', 'ven', 'sab'], gSel = '';
+  var iso = function (d) { return d.toLocaleDateString('sv-SE', { timeZone: 'Europe/Rome' }); };
+  function prenotazioni() {
+    var oggi = new Date(), dal = iso(oggi), al = iso(new Date(Date.now() + 13 * 864e5));
+    api('prenotazioni?dal=' + dal + '&al=' + al).then(function (j) {
+      var P = j.prenotazioni || [], h = '<div class="pz-gg">';
+      if (!gSel) { var pr = P.filter(function (p) { return p.stato === 'nuova'; })[0] || P.filter(function (p) { return p.stato !== 'annullata'; })[0]; gSel = pr ? pr.giorno : dal; } /* si apre sul primo giorno con una prenotazione nuova */
+      for (var i = 0; i < 14; i++) { var d = new Date(Date.now() + i * 864e5), g = iso(d), n = P.filter(function (p) { return p.giorno === g && p.stato !== 'annullata'; }).length, nv = P.some(function (p) { return p.giorno === g && p.stato === 'nuova'; });
+        h += '<button data-g="' + g + '" class="' + (g === gSel ? 'on' : '') + (nv ? ' nv' : '') + '"><small>' + (i === 0 ? 'oggi' : i === 1 ? 'domani' : GS[d.getDay()]) + '</small>' + d.getDate() + '/' + (d.getMonth() + 1) + '<i>' + (n ? n + ' pren.' : '&nbsp;') + '</i></button>'; }
+      h += '</div>';
+      var L = P.filter(function (p) { return p.giorno === gSel; });
+      h += L.length ? L.map(function (p) {
+        var t = String(p.tel || '').replace(/[^\d+]/g, ''), w = t.replace(/^\+/, '').replace(/^(?=3)/, '39');
+        var msg = encodeURIComponent('Ciao ' + String(p.nome).split(' ')[0] + ', confermiamo: ' + String(p.cosa).toLowerCase() + ' il ' + p.giorno.split('-').reverse().join('/') + ' alle ' + p.ora + '.');
+        return '<div class="pz-p ' + p.stato + '"><b class="o">' + esc(p.ora) + '</b><div><b>' + esc(p.nome) + '</b>' + (p.stato === 'nuova' ? ' <span class="nv">NUOVA</span>' : p.stato === 'annullata' ? ' <span class="an">annullata</span>' : '') + '<div class="rec">' + esc(p.cosa) + ' · ' + esc(p.tel) + (p.note ? '<br>' + esc(p.note) : '') + '</div></div><div class="az">'
+          + (p.stato === 'nuova' ? '<button class="bt" data-c="' + p.id + '">Conferma</button>' : '') + (t ? '<a href="https://wa.me/' + esc(w) + '?text=' + msg + '" target="_blank" rel="noopener">WhatsApp</a><a href="tel:' + esc(t) + '">Chiama</a>' : '')
+          + (p.stato !== 'annullata' ? '<button data-x="' + p.id + '">Annulla</button>' : '<button data-e="' + p.id + '">Elimina</button>') + '</div></div>';
+      }).join('') : '<p class="ad-n">Nessuna prenotazione in questo giorno.</p>';
+      V.innerHTML = h;
+      V.querySelectorAll('[data-g]').forEach(function (b) { b.onclick = function () { gSel = b.dataset.g; prenotazioni(); }; });
+      V.querySelectorAll('[data-c]').forEach(function (b) { b.onclick = function () { b.disabled = true; api('prenotazioni', { azione: 'conferma', id: +b.dataset.c }).then(prenotazioni); }; });
+      V.querySelectorAll('[data-x]').forEach(function (b) { b.onclick = function () { if (confirm('Annulli questa prenotazione? L’ora torna libera sul sito.')) api('prenotazioni', { azione: 'annulla', id: +b.dataset.x }).then(prenotazioni); }; });
+      V.querySelectorAll('[data-e]').forEach(function (b) { b.onclick = function () { if (confirm('Elimini questa prenotazione annullata? Non si recupera.')) api('prenotazioni', { azione: 'elimina', id: +b.dataset.e }).then(prenotazioni); }; });
+    });
+  }
+  var giorni = 30;
+  function visite() {
+    api('visite?giorni=' + giorni).then(function (j) {
+      var r = j.righe || [], tot = 0, mob = 0, cl = { tel: 0, wa: 0, mail: 0 }, pag = {}, da = {}, gg = {};
+      r.forEach(function (x) { var k = x.chiave, n = x.n;
+        if (k === 'tot') { tot += n; gg[x.giorno] = (gg[x.giorno] || 0) + n; } else if (k === 'mob') mob += n; else if (k.indexOf('c:') === 0) cl[k.slice(2)] += n;
+        else if (k.indexOf('p:') === 0) pag[k.slice(2)] = (pag[k.slice(2)] || 0) + n; else if (k.indexOf('d:') === 0) da[k.slice(2)] = (da[k.slice(2)] || 0) + n; });
+      var gs = []; for (var i = giorni - 1; i >= 0; i--) { var d = new Date(Date.now() - i * 864e5); gs.push(gg[d.toLocaleDateString('sv-SE', { timeZone: 'Europe/Rome' })] || 0); }
+      var mx = Math.max.apply(null, gs.concat(1));
+      var top = function (o) { return Object.keys(o).sort(function (a, b) { return o[b] - o[a]; }).slice(0, 10).map(function (k) { return '<li><span>' + esc(k === '/' ? 'Home' : decodeURIComponent(k)) + '</span><b>' + o[k] + '</b></li>'; }).join('') || '<li><span class="ad-n">Ancora niente</span></li>'; };
+      V.innerHTML = '<div class="sc">' + [7, 30, 90].map(function (g) { return '<button data-g="' + g + '" class="' + (g === giorni ? 'on' : '') + '">Ultimi ' + g + ' giorni</button>'; }).join('') + '</div>'
+        + '<div class="num"><div><b>' + tot + '</b><small>pagine viste</small></div><div><b>' + (tot ? Math.round(mob * 100 / tot) : 0) + '%</b><small>dal telefono</small></div><div><b>' + (da.Google || 0) + '</b><small>arrivate da Google</small></div><div><b>' + (cl.tel + cl.wa + cl.mail) + '</b><small>tocchi su Chiama, WhatsApp ed email</small></div></div>'
+        + '<div class="bar" title="Pagine viste giorno per giorno">' + gs.map(function (n) { return '<i style="height:' + Math.round(n * 100 / mx) + '%" title="' + n + '"></i>'; }).join('') + '</div>'
+        + '<div class="lst"><div><h4>Pagine più viste</h4><ul>' + top(pag) + '</ul></div><div><h4>Da dove arrivano</h4><ul>' + top(da) + '</ul></div></div>'
+        + '<p class="ad-n">Senza cookie e senza indirizzi IP: si contano le pagine viste, non le persone. I programmi automatici (motori di ricerca, anteprime dei link) non si contano.</p>';
+      V.querySelectorAll('[data-g]').forEach(function (b) { b.onclick = function () { giorni = +b.dataset.g; visite(); }; });
+    });
+  }
+  function iscritti() {
+    api('iscritti').then(function (j) {
+      var x = j.iscritti || [];
+      V.innerHTML = '<p>' + x.length + ' iscritti alle novità. <a href="/api/admin/iscritti?csv=1">Scarica l’elenco (file per Excel)</a></p>'
+        + (x.length ? '<table><tr><th>Email</th><th>Nome</th><th>Iscritto il</th><th></th></tr>' + x.map(function (i) { return '<tr><td>' + esc(i.email) + '</td><td>' + esc(i.nome) + '</td><td>' + new Date(i.quando).toLocaleDateString('it-IT') + '</td><td><div class="az"><button data-t="' + esc(i.email) + '">Togli</button></div></td></tr>'; }).join('') + '</table>' : '<p class="ad-n">Ancora nessuno.</p>');
+      V.querySelectorAll('[data-t]').forEach(function (b) { b.onclick = function () { if (confirm('Togli ' + b.dataset.t + ' dall’elenco?')) api('iscritti', { email: b.dataset.t }).then(iscritti); }; });
+    });
+  }
+  /* Blog dal telefono (anteprima 162): si scrive un articolo con titolo, foto, categoria e testo; esce subito sul sito.
+     Quando si riapre il sito in Domus Astra, gli articoli arrivano anche nel progetto. */
+  var BL = { fatto: '' };
+  var STB = { p: 'Pubblicato', b: 'Bozza' };
+  /* Negozio (anteprima 163): gli ordini, dal più nuovo. «Nuovo» = pagato (o da pagare al ritiro) e da preparare */
+  var OR = { f: 'aperti' };
+  var ST = { attesa: 'aspetta il pagamento', nuovo: 'nuovo', pronto: 'pronto per il ritiro', spedito: 'spedito', consegnato: 'consegnato', annullato: 'annullato', errore: 'pagamento non partito' };
+  var PG = { carta: 'carta (Stripe)', paypal: 'PayPal', posto: 'paga al ritiro' };
+  function eur(c) { return '€ ' + (c / 100).toLocaleString('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+  function ordini() {
+    api('ordini').then(function (j) {
+      var T = j.ordini || [], aperti = function (o) { return o.stato === 'nuovo' || o.stato === 'pronto' || o.stato === 'attesa'; };
+      var L = T.filter(function (o) { return OR.f === 'aperti' ? aperti(o) : !aperti(o); });
+      var h = '<div class="or-f"><button data-f="aperti" class="' + (OR.f === 'aperti' ? 'on' : '') + '">Da fare (' + T.filter(aperti).length + ')</button><button data-f="chiusi" class="' + (OR.f === 'chiusi' ? 'on' : '') + '">Chiusi</button></div>';
+      h += L.length ? L.map(function (o) {
+        var R = []; try { R = JSON.parse(o.righe || '[]'); } catch (e) {}
+        var t = String(o.tel || '').replace(/[^\d+]/g, ''), w = t.replace(/^\+/, '').replace(/^(?=3)/, '39');
+        var az = '';
+        if (o.stato === 'attesa') az += '<button class="bt" data-k="' + o.id + '">Controlla il pagamento</button>';
+        if (o.stato === 'nuovo') az += '<button class="bt" data-s="' + o.id + '" data-v="' + (o.consegna === 'spedizione' ? 'spedito' : 'pronto') + '">' + (o.consegna === 'spedizione' ? 'Segna come spedito' : 'Pronto per il ritiro') + '</button>';
+        if (o.stato === 'pronto' || o.stato === 'spedito') az += '<button class="bt" data-s="' + o.id + '" data-v="consegnato">Consegnato</button>';
+        if (t) az += '<a href="https://wa.me/' + esc(w) + '" target="_blank" rel="noopener">WhatsApp</a><a href="tel:' + esc(t) + '">Chiama</a>';
+        if (o.email) az += '<a href="mailto:' + esc(o.email) + '?subject=' + encodeURIComponent('Il tuo ordine ' + o.id) + '">Email</a>';
+        if (o.stato !== 'annullato' && o.stato !== 'consegnato') az += '<button data-s="' + o.id + '" data-v="annullato" data-conf="1">Annulla</button>';
+        return '<div class="or-o ' + esc(o.stato) + '"><div class="or-t"><b>' + esc(o.nome) + '</b> <span class="or-st">' + esc(ST[o.stato] || o.stato) + '</span><span class="or-q">' + esc(quando(o.quando)) + ' · n. ' + esc(o.id) + '</span></div>'
+          + '<ul class="or-r">' + R.map(function (r) { return '<li>' + r.q + ' × ' + esc(r.nome) + ' <span>' + eur(r.prezzo * r.q) + '</span></li>'; }).join('') + (o.spedizione ? '<li>Spedizione <span>' + eur(o.spedizione) + '</span></li>' : '') + '<li class="or-tot">Totale <span>' + eur(o.totale) + '</span></li></ul>'
+          + '<p class="rec">' + esc(o.consegna === 'spedizione' ? 'Spedire a: ' + o.indirizzo : 'Ritiro in sede') + ' · ' + esc(PG[o.pagamento] || o.pagamento) + (o.pagato ? ' · pagato' : '') + '<br>' + esc(o.email) + ' · ' + esc(o.tel) + (o.note ? '<br>Note: ' + esc(o.note) : '') + '</p>'
+          + '<div class="az">' + az + '</div></div>';
+      }).join('') : '<p class="ad-n">' + (OR.f === 'aperti' ? 'Nessun ordine da preparare.' : 'Nessun ordine chiuso.') + '</p>';
+      V.innerHTML = h;
+      V.querySelectorAll('[data-f]').forEach(function (b) { b.onclick = function () { OR.f = b.dataset.f; ordini(); }; });
+      V.querySelectorAll('[data-s]').forEach(function (b) { b.onclick = function () { if (b.dataset.conf && !confirm('Annulli questo ordine? Se era già pagato, il rimborso lo fai da Stripe o da PayPal.')) return; b.disabled = true; api('ordini', { id: b.dataset.s, stato: b.dataset.v }).then(ordini); }; });
+      V.querySelectorAll('[data-k]').forEach(function (b) { b.onclick = function () { b.disabled = true; b.textContent = 'Controllo…'; api('ordini', { id: b.dataset.k, azione: 'controlla' }).then(function (x) { if (!x.pagato) alert('Il pagamento non risulta ancora fatto.'); ordini(); }); }; });
+    });
+  }
+  function blog() {
+    api('blog').then(function (j) {
+      var A = j.articoli || [], P = j.pubblicati || [], Q = j.programmati || [];
+      var h = (BL.fatto ? '<div class="mo-ok">' + esc(BL.fatto) + '</div>' : '') + '<p class="mo-via">Blog</p>'
+        + (j.conModello ? '' : '<p class="mo-nota">Per scrivere gli articoli da qui, rimetti online il sito una volta da Domus Astra (con «Modifiche dal telefono» acceso).</p>')
+        + '<button class="bt bl-nuovo" id="blN"' + (j.conModello ? '' : ' disabled') + '>Nuovo articolo</button>';
+      if (A.length) h += '<h4 class="bl-tt">Scritti da qui</h4>' + A.map(function (a) { return '<button class="mo-pg" data-bl="' + a.id + '"><span>' + esc(a.titolo) + '<small>' + esc(a.data) + (a.categoria ? ' · ' + esc(a.categoria) : '') + '</small></span><span class="bl-st ' + a.stato + '">' + STB[a.stato] + '</span></button>'; }).join('');
+      if (P.length || Q.length) h += '<h4 class="bl-tt">Fatti con Domus Astra <small>si cambiano dal programma</small></h4><div class="bl-lst">' + Q.map(function (a) { return '<div><span>' + esc(a.titolo) + '<small>' + esc(a.data) + '</small></span><span class="bl-st t">Programmato</span></div>'; }).join('') + P.slice().sort(function (a, b) { return String(b.data).localeCompare(String(a.data)); }).map(function (a) { return '<div><span>' + esc(a.titolo) + '<small>' + esc(a.data) + '</small></span><span class="bl-st p">Pubblicato</span></div>'; }).join('') + '</div>';
+      V.innerHTML = h; BL.fatto = '';
+      var n = $('#blN'); if (n) n.onclick = function () { scrivi(null, j.categorie || []); };
+      V.querySelectorAll('[data-bl]').forEach(function (b) { b.onclick = function () { scrivi(A.find(function (a) { return a.id == b.dataset.bl; }), j.categorie || []); }; });
+    }).catch(function () { V.innerHTML = '<p class="ad-n">Il blog non risponde. Riprova tra poco.</p>'; });
+  }
+  function scrivi(a, cat) {
+    a = a || null; var foto = a && a.foto ? 'tieni' : '';
+    var cats = cat.slice(); if (a && a.categoria && cats.indexOf(a.categoria) < 0) cats.push(a.categoria); if (!cats.length) cats = ['Novità'];
+    V.innerHTML = '<button class="mo-ind" id="blInd">‹ Blog</button><p class="mo-via">Blog › ' + (a ? esc(a.titolo) : 'Nuovo articolo') + '</p>'
+      + '<div class="form bl-form"><label>Titolo<input id="blT" maxlength="140" value="' + esc(a ? a.titolo : '') + '" placeholder="Per esempio: Arrivati i tartufi"></label>'
+      + '<label>Foto<span class="bl-fo" id="blFo">' + (a && a.foto ? '<img src="/api/blog/foto/' + a.id + '-' + a.quando + '" alt="">' : '') + '</span><span class="bt mo-file bl-fb">' + (a && a.foto ? 'Cambia la foto' : 'Scatta o scegli una foto') + '<input type="file" accept="image/*" id="blIn"></span><span class="mo-pr" id="blSt"></span></label>'
+      + '<label>Categoria<select id="blC">' + cats.map(function (c) { return '<option' + (a && a.categoria === c ? ' selected' : '') + '>' + esc(c) + '</option>'; }).join('') + '<option value="+">+ Nuova categoria…</option></select><input id="blCn" placeholder="Nome della nuova categoria" hidden></label>'
+      + '<label>Testo<textarea id="blX" rows="9" placeholder="Scrivi qui. Una riga vuota fa un paragrafo nuovo.">' + esc(a ? a.testo : '') + '</textarea></label>'
+      + '<label>Riassunto per Google <small>(facoltativo: se lo lasci vuoto, prende le prime righe)</small><input id="blR" maxlength="300" value="' + esc(a ? a.riassunto : '') + '"></label>'
+      + '<div class="az"><button class="bt" id="blP">Pubblica</button><button id="blB">Salva come bozza</button>' + (a ? '<button id="blE" class="bl-x">Elimina</button>' : '') + '</div><p class="mo-pr" id="blE2"></p></div>';
+    $('#blInd').onclick = blog;
+    $('#blC').onchange = function () { $('#blCn').hidden = this.value !== '+'; if (this.value === '+') $('#blCn').focus(); };
+    $('#blIn').onchange = function () {
+      var fi = this.files && this.files[0]; if (!fi) return; $('#blSt').innerHTML = '<span class="mo-spin scuro"></span>Preparo la foto…';
+      var im = new Image(), u = URL.createObjectURL(fi);
+      im.onload = function () {
+        var m = 1600, w = im.naturalWidth, hh = im.naturalHeight, r = Math.min(1, m / Math.max(w, hh)), c = document.createElement('canvas'); c.width = Math.round(w * r); c.height = Math.round(hh * r);
+        c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); URL.revokeObjectURL(u);
+        var q = 0.82, du = c.toDataURL('image/jpeg', q); while (du.length > 1300000 && q > 0.4) { q -= 0.1; du = c.toDataURL('image/jpeg', q); }
+        foto = du; $('#blFo').innerHTML = '<img src="' + du + '" alt="">'; $('#blSt').textContent = 'Foto pronta.';
+      };
+      im.onerror = function () { $('#blSt').textContent = 'Questa foto non si apre: scegline un’altra (JPG o PNG).'; };
+      im.src = u;
+    };
+    var manda = function (stato, b) {
+      var t = $('#blT').value.trim(), x = $('#blX').value.trim(); if (!t) { $('#blT').focus(); $('#blE2').textContent = 'Scrivi il titolo.'; return; } if (!x) { $('#blX').focus(); $('#blE2').textContent = 'Scrivi il testo.'; return; }
+      var c = $('#blC').value === '+' ? $('#blCn').value.trim() : $('#blC').value;
+      var tx = b.textContent; b.disabled = true; b.innerHTML = '<span class="mo-spin' + (b.classList.contains('bt') ? '' : ' scuro') + '"></span>Un momento…';
+      api('blog', { azione: 'salva', id: a ? a.id : 0, titolo: t, testo: x, riassunto: $('#blR').value.trim(), categoria: c, foto: foto, stato: stato }).then(function (j) {
+        if (!j.ok) { b.disabled = false; b.textContent = tx; $('#blE2').textContent = 'Non salvato: ' + (j.errore || 'riprova') + '.'; return; }
+        BL.fatto = stato === 'p' ? 'Pubblicato: l’articolo è già sul sito, nella pagina Blog. Quando riapri il sito in Domus Astra lo trovi anche nel programma.' : 'Salvato come bozza: sul sito non si vede.'; blog();
+      }).catch(function () { b.disabled = false; b.textContent = tx; $('#blE2').textContent = 'La connessione non ha risposto: riprova.'; });
+    };
+    $('#blP').onclick = function () { manda('p', this); };
+    $('#blB').onclick = function () { manda('b', this); };
+    var e = $('#blE'); if (e) e.onclick = function () { if (!confirm('Eliminare l’articolo «' + a.titolo + '»? Sparisce dal sito e non si recupera.')) return; api('blog', { azione: 'elimina', id: a.id }).then(function () { BL.fatto = 'Articolo eliminato.'; blog(); }); };
+  }
+  function avviso() {
+    api('avviso').then(function (j) {
+      var a = j.avviso || {};
+      V.innerHTML = '<div class="form"><label>Avviso in cima a tutte le pagine del sito<textarea id="avT" rows="3" maxlength="300" placeholder="Esempio: chiusi per ferie dal 10 al 20 agosto">' + esc(a.testo) + '</textarea></label>'
+        + '<label>Fino al giorno <small>(dopo sparisce da solo; vuoto = finché non lo togli)</small><input id="avF" type="date" value="' + esc(a.fino) + '"></label>'
+        + '<div class="az"><button class="bt" id="avS">Salva l’avviso</button><button id="avX">Togli l’avviso</button></div><p id="avE" class="ok"></p>'
+        + '<p class="ad-n">Si vede sul sito entro un minuto, senza rimettere online le pagine.</p></div>';
+      var salva = function (t, f) { $('#avS').disabled = true; api('avviso', { testo: t, fino: f }).then(function () { $('#avE').textContent = t ? '✓ Avviso salvato.' : '✓ Avviso tolto.'; $('#avS').disabled = false; if (!t) { $('#avT').value = ''; $('#avF').value = ''; } }); };
+      $('#avS').onclick = function () { salva($('#avT').value.trim(), $('#avF').value); };
+      $('#avX').onclick = function () { salva('', ''); };
+    });
+  }
+  api('stato').then(function (j) {
+    if (!j.ok) { V.innerHTML = '<p>Non sei entrato con l’email del titolare.</p>'; return; }
+    stato = j; $('#chi').textContent = j.chi;
+    var k = location.hash.slice(1); var att = SCHEDE.filter(function (s) { return stato.servizi[s[2]]; });
+    if (!att.length) { V.innerHTML = '<p class="ad-n">Nessun servizio acceso: accendili in Domus Astra, in «Metti online».</p>'; return; }
+    apri(att.some(function (s) { return s[0] === k; }) ? k : att[0][0]);
+  }).catch(function () { V.innerHTML = '<p>L’area riservata non risponde. Riprova tra poco.</p>'; });
+})();
