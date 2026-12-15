@@ -1,5 +1,5 @@
 {
- "versione": "0.1.134",
- "note": "Sito C.S.M.: la lettera ai soci torna su carta intestata con il logo",
- "file": "versioni/0.1.134.json"
+ "versione": "0.1.135",
+ "note": "Pubblicazione più veloce: i file già controllati non si ricontrollano",
+ "file": "versioni/0.1.135.json"
 }
