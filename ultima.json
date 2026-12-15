@@ -1,5 +1,5 @@
 {
- "versione": "0.1.129",
- "note": "Pagina iniziale: le novità (sito dalla descrizione, foto a tema e dal telefono, negozio, prenotazioni, blog, modifiche dal telefono), 115 siti di partenza, 158 blocchi, 8 stili; effetti col mouse solo sui computer",
- "file": "versioni/0.1.129.json"
+ "versione": "0.1.130",
+ "note": "llms.txt con il titolo anche nei siti senza Nome nel Profilo (PageSpeed, Navigazione agentica 3/3)",
+ "file": "versioni/0.1.130.json"
 }
