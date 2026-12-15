@@ -1,5 +1,5 @@
 {
- "versione": "0.1.142",
- "note": "Blocco nuovo per il sito C.S.M.: Calendario agricolo (lo pubblica l'ufficio dall'area riservata)",
- "file": "versioni/0.1.142.json"
+ "versione": "0.1.143",
+ "note": "Sito C.S.M.: il calendario 2027 va nelle News, con 30 giorni nella striscia gialla quando l'ufficio lo pubblica",
+ "file": "versioni/0.1.143.json"
 }
