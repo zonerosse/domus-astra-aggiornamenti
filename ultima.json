@@ -1,5 +1,5 @@
 {
- "versione": "0.1.138",
- "note": "Siti personali anonimi: informativa privacy senza dati dell'autore e piè di pagina senza colonne vuote",
- "file": "versioni/0.1.138.json"
+ "versione": "0.1.139",
+ "note": "Spegnendo i Servizi del sito si toglie anche l'area riservata da Cloudflare",
+ "file": "versioni/0.1.139.json"
 }
