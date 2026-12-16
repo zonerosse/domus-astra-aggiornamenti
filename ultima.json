@@ -1,5 +1,5 @@
 {
- "versione": "0.1.161",
- "note": "Stile del sito: interruttore «Tasti di accessibilità» (A+, Ascolta, Accessibilità) su qualsiasi sito, con «Grafica per ipovedenti» a parte",
- "file": "versioni/0.1.161.json"
+ "versione": "0.1.162",
+ "note": "Tutti i modelli al livello AAA di contrasto; Sottosopra senza internet controlla le pagine sul PC",
+ "file": "versioni/0.1.162.json"
 }
