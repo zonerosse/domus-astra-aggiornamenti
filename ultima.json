@@ -1,5 +1,5 @@
 {
- "versione": "0.1.159",
- "note": "Controllo dell'accessibilità prima di pubblicare più veloce: tre pagine alla volta, le pagine già controllate non si ricontrollano",
- "file": "versioni/0.1.159.json"
+ "versione": "0.1.160",
+ "note": "Siti accessibili: tasti A+, Ascolta e Accessibilità sempre in vista (da telefono accanto a «Menu»), A+ ingrandisce anche il menu",
+ "file": "versioni/0.1.160.json"
 }
