@@ -1,5 +1,5 @@
 {
- "versione": "0.1.165",
- "note": "Schermo a riposo: schermata nera dopo 3 minuti, da accendere in Stile del sito",
- "file": "versioni/0.1.165.json"
+ "versione": "0.1.166",
+ "note": "Mappa e indirizzo: mappa vera di Google al tocco di «Mostra la mappa»",
+ "file": "versioni/0.1.166.json"
 }
