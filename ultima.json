@@ -1,5 +1,5 @@
 {
- "versione": "0.1.154",
- "note": "Menu UICI più largo, foto in alto accanto al testo, testo dei siti accessibili tutto della stessa grandezza",
- "file": "versioni/0.1.154.json"
+ "versione": "0.1.155",
+ "note": "Sottosopra prima di pubblicare controlla anche l'accessibilità, con due livelli: Semplice e Accessibilità AAA. Sistema da solo i contrasti, ti porta alle foto da descrivere e avvisa o blocca se ci sono errori gravi",
+ "file": "versioni/0.1.155.json"
 }
