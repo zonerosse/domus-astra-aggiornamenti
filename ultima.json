@@ -1,5 +1,5 @@
 {
- "versione": "0.1.157",
- "note": "Siti accessibili: testi in fondo alla pagina e numeri delle schede con contrasto AAA (7:1)",
- "file": "versioni/0.1.157.json"
+ "versione": "0.1.158",
+ "note": "«Sistema tutto»: descrizioni e fonti anche negli articoli del blog, fonti solo nelle pagine segnalate, niente pagine di disambiguazione di Wikipedia",
+ "file": "versioni/0.1.158.json"
 }
