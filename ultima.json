@@ -1,5 +1,5 @@
 {
- "versione": "0.1.158",
- "note": "«Sistema tutto»: descrizioni e fonti anche negli articoli del blog, fonti solo nelle pagine segnalate, niente pagine di disambiguazione di Wikipedia",
- "file": "versioni/0.1.158.json"
+ "versione": "0.1.159",
+ "note": "Controllo dell'accessibilità prima di pubblicare più veloce: tre pagine alla volta, le pagine già controllate non si ricontrollano",
+ "file": "versioni/0.1.159.json"
 }
