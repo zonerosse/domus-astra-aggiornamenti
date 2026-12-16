@@ -1,5 +1,5 @@
 {
- "versione": "0.1.153",
- "note": "Menu e piè di pagina come il sito UICI (logo grande su fondo bianco, barra blu), elenchi puntati nei testi, schede e liste del blog più veloci",
- "file": "versioni/0.1.153.json"
+ "versione": "0.1.154",
+ "note": "Menu UICI più largo, foto in alto accanto al testo, testo dei siti accessibili tutto della stessa grandezza",
+ "file": "versioni/0.1.154.json"
 }
