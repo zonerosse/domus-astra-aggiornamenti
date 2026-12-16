@@ -1,5 +1,5 @@
 {
- "versione": "0.1.155",
- "note": "Sottosopra prima di pubblicare controlla anche l'accessibilità, con due livelli: Semplice e Accessibilità AAA. Sistema da solo i contrasti, ti porta alle foto da descrivere e avvisa o blocca se ci sono errori gravi",
- "file": "versioni/0.1.155.json"
+ "versione": "0.1.156",
+ "note": "Controllo «Collegata alle altre pagine»: contano anche i link agli articoli del blog",
+ "file": "versioni/0.1.156.json"
 }
