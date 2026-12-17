@@ -1,5 +1,5 @@
 {
- "versione": "0.1.179",
- "note": "Torna a una copia, controllo dei link rotti, Ultime modifiche nell'area riservata",
- "file": "versioni/0.1.179.json"
+ "versione": "0.1.180",
+ "note": "PageSpeed: sistemati da soli cache dei caratteri, impaginazione forzata e catena delle richieste",
+ "file": "versioni/0.1.180.json"
 }
