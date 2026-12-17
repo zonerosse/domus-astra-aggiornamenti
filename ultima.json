@@ -1,5 +1,5 @@
 {
- "versione": "0.1.199",
- "note": "Schermo a riposo con il nome del sito",
- "file": "versioni/0.1.199.json"
+ "versione": "0.1.200",
+ "note": "Titoli e descrizioni delle pagine in inglese e tedesco della lunghezza giusta per Google: quelli troppo lunghi si rifanno da soli",
+ "file": "versioni/0.1.200.json"
 }
