@@ -1,5 +1,5 @@
 {
- "versione": "0.1.180",
- "note": "PageSpeed: sistemati da soli cache dei caratteri, impaginazione forzata e catena delle richieste",
- "file": "versioni/0.1.180.json"
+ "versione": "0.1.181",
+ "note": "«Aggiornato il … · nome» in fondo a ogni pagina, anche in inglese",
+ "file": "versioni/0.1.181.json"
 }
