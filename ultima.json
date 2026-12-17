@@ -1,5 +1,5 @@
 {
- "versione": "0.1.181",
- "note": "«Aggiornato il … · nome» in fondo a ogni pagina, anche in inglese",
- "file": "versioni/0.1.181.json"
+ "versione": "0.1.182",
+ "note": "Note di PageSpeed: tasto Sistema, e Sposta su Cloudflare per quelle di Netlify",
+ "file": "versioni/0.1.182.json"
 }
