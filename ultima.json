@@ -1,5 +1,5 @@
 {
- "versione": "0.1.201",
- "note": "Menu sempre su una riga (se non ci sta diventa il menu col tasto Menu); bottone del menu spegnibile; titolo e descrizione per Google correggibili anche in inglese e tedesco",
- "file": "versioni/0.1.201.json"
+ "versione": "0.1.202",
+ "note": "«Cosa facciamo, cosa no»: ogni voce può avere un collegamento a un'altra pagina",
+ "file": "versioni/0.1.202.json"
 }
