@@ -1,5 +1,5 @@
 {
- "versione": "0.1.204",
- "note": "Metti online più veloce: servizi del sito non rifatti ogni volta, link controllati insieme all'accessibilità, durata scritta alla fine",
- "file": "versioni/0.1.204.json"
+ "versione": "0.1.205",
+ "note": "Metti online: i Servizi del sito non si spengono più per sbaglio quando si pubblica subito",
+ "file": "versioni/0.1.205.json"
 }
