@@ -1,5 +1,5 @@
 {
- "versione": "0.1.203",
- "note": "Ogni blocco può avere un nome per i collegamenti: un link può portare esattamente a quel punto della pagina",
- "file": "versioni/0.1.203.json"
+ "versione": "0.1.204",
+ "note": "Metti online più veloce: servizi del sito non rifatti ogni volta, link controllati insieme all'accessibilità, durata scritta alla fine",
+ "file": "versioni/0.1.204.json"
 }
