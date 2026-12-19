@@ -1,5 +1,5 @@
 {
- "versione": "0.1.210",
- "note": "Sito C.S.M.: chiusure e orari speciali per ufficio e magazzini",
- "file": "versioni/0.1.210.json"
+ "versione": "0.1.211",
+ "note": "Prima di mettere online, i link che passano da un rimando si correggono da soli",
+ "file": "versioni/0.1.211.json"
 }
