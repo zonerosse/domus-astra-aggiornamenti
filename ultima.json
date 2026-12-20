@@ -1,5 +1,5 @@
 {
- "versione": "0.1.220",
- "note": "Lingua principale del sito: il sito può uscire in inglese, tedesco, spagnolo o portoghese all'indirizzo principale, con l'italiano sotto /it/",
- "file": "versioni/0.1.220.json"
+ "versione": "0.1.221",
+ "note": "Account Cloudflare per sito: ogni sito può andare su un account diverso, per esempio quello del cliente",
+ "file": "versioni/0.1.221.json"
 }
