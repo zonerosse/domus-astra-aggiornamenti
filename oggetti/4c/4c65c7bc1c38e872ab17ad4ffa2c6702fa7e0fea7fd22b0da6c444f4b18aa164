@@ -1,0 +1,89 @@
+/* Domus Astra per Windows collegato all'account online (anteprima 240, parte 4, Paolo «a», 20/12/2026).
+   - «Collega il programma al tuo account»: il programma apre app.domusastra.app/api/web/collega?c=<codice> nel browser,
+     la persona entra con Google e tocca «Collega»; il programma riceve la chiave d'accesso (salvata cifrata, «domus-web»).
+   - «Porta il sito online»: il sito e la sua voce dell'elenco vanno nell'account; da lì si condivide con altre persone.
+   - Siti portati online: all'apertura si prende il «blocco» (una persona alla volta) e si rilegge la versione online;
+     ogni salvataggio va anche online; all'uscita il blocco si lascia. */
+const { ipcMain, shell, net, dialog, BrowserWindow } = require('electron');
+const fs = require('fs'), path = require('path'), crypto = require('crypto');
+const SERVIZIO = process.env.DA_SERVIZIO || 'https://app.domusastra.app/api/web/';
+const RUOLI = { tutto: 'tutto, anche mettere online', testi: 'testi e foto delle pagine', blog: 'solo il Blog', negozio: 'solo il Negozio' };
+
+function registra(BASE, { chiave, salvaChiave, fileDi }) {
+  const fileOnline = path.join(BASE, 'siti-online.json');
+  const online = () => { try { return new Set(JSON.parse(fs.readFileSync(fileOnline, 'utf8'))); } catch { return new Set(); } };
+  const segnaOnline = (nome, si) => { const o = online(); if (si) o.add(nome); else o.delete(nome); fs.mkdirSync(BASE, { recursive: true }); fs.writeFileSync(fileOnline, JSON.stringify([...o])); };
+  const tok = () => chiave('domus-web');
+  async function api(p, o = {}) {
+    const t = tok(); if (!t) throw Object.assign(new Error('il programma non è collegato al tuo account'), { scollegato: true });
+    const r = await net.fetch(SERVIZIO + p, { ...o, headers: { 'x-domus': '1', authorization: 'Bearer ' + t, ...(o.headers || {}) } });
+    if (r.status === 401) { salvaChiave('domus-web', null); throw Object.assign(new Error("il collegamento con l'account è scaduto: collega di nuovo il programma"), { scollegato: true }); }
+    return r;
+  }
+  const apiJ = async (p, o) => { const r = await api(p, o); return { status: r.status, j: await r.json().catch(() => ({})) }; };
+  const jpost = (p, d) => apiJ(p, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(d) });
+
+  ipcMain.handle('acc-stato', async () => ({ collegato: !!tok(), email: chiave('domus-web-email') || '', online: [...online()] }));
+  ipcMain.handle('acc-collega', async () => {
+    const c = crypto.randomBytes(16).toString('hex');
+    await shell.openExternal(SERVIZIO + 'collega?c=' + c);
+    for (let i = 0; i < 150; i++) { await new Promise((ok) => setTimeout(ok, 2000));
+      try { const r = await net.fetch(SERVIZIO + 'collega/stato?c=' + c); const j = await r.json().catch(() => ({}));
+        if (j.pronto && /^[0-9a-f]{64}$/.test(String(j.token || ''))) { salvaChiave('domus-web', j.token); salvaChiave('domus-web-email', String(j.email || '')); return { ok: true, email: j.email }; } } catch {} }
+    return { ok: false, errore: 'non è arrivata la conferma dal browser: riprova' };
+  });
+  ipcMain.handle('acc-scollega', async () => { salvaChiave('domus-web', null); salvaChiave('domus-web-email', null); return true; });
+  /* il sito (e la sua voce dell'elenco) nell'account online */
+  ipcMain.handle('acc-porta', async (e, nome) => {
+    try {
+      const sito = fs.readFileSync(fileDi('da-sito-' + nome), 'utf8');
+      let mio = []; try { mio = JSON.parse(fs.readFileSync(fileDi('da-elenco-77'), 'utf8')) || []; } catch {}
+      const r0 = mio.find((x) => x.nome === nome); if (!r0) return { ok: false, errore: 'il sito non è nell’elenco' };
+      const er = await api('voce?k=da-elenco-77'); let el = []; if (er.ok) { try { el = JSON.parse(await er.text()) || []; } catch {} }
+      el = el.filter((x) => x.nome !== nome); el.unshift({ ...r0, ftp: undefined });
+      const a = await api('voce?k=' + encodeURIComponent('da-sito-' + nome), { method: 'PUT', headers: { 'content-type': 'text/plain; charset=utf-8' }, body: sito });
+      if (!a.ok) { const j = await a.json().catch(() => ({})); return { ok: false, errore: j.errore || 'il sito non è andato nell’account (' + a.status + ')' }; }
+      await api('voce?k=da-elenco-77', { method: 'PUT', headers: { 'content-type': 'text/plain; charset=utf-8' }, body: JSON.stringify(el) });
+      await jpost('blocco', { k: 'da-sito-' + nome, azione: 'lascia' });
+      segnaOnline(nome, true); return { ok: true };
+    } catch (err) { return { ok: false, errore: String(err.message || err), scollegato: !!err.scollegato }; }
+  });
+  ipcMain.handle('acc-persone', async (e, nome) => { try { const x = await apiJ('condivisi'); return { ok: true, persone: (x.j.persone || []).filter((p) => p.k === 'da-sito-' + nome) }; } catch (err) { return { ok: false, errore: String(err.message || err), scollegato: !!err.scollegato }; } });
+  ipcMain.handle('acc-invita', async (e, nome, email, ruolo) => { try { return (await jpost('persone', { k: 'da-sito-' + nome, email, ruolo })).j; } catch (err) { return { ok: false, errore: String(err.message || err) }; } });
+  ipcMain.handle('acc-togli', async (e, nome, email) => { try { return (await jpost('persone', { k: 'da-sito-' + nome, email, togli: true })).j; } catch (err) { return { ok: false, errore: String(err.message || err) }; } });
+
+  /* apertura e chiusura di un sito portato online */
+  let aperto = '', battito = 0, ferma = new Set();
+  ipcMain.handle('acc-apri', async (e, nome) => {
+    if (!online().has(nome) || !tok()) return { stato: 'si' };
+    try { const b = await jpost('blocco', { k: 'da-sito-' + nome, azione: 'prendi' });
+      if (b.j.libero === false) return { stato: 'occupato', chi: b.j.chi };
+      const r = await api('voce?k=' + encodeURIComponent('da-sito-' + nome));
+      if (r.ok) { const t = await r.text(); try { const s = JSON.parse(t); if (s && Array.isArray(s.pagine) && s.pagine.length) { const f = fileDi('da-sito-' + nome); fs.writeFileSync(f + '.tmp', t); fs.renameSync(f + '.tmp', f); } } catch {} }
+      aperto = nome; ferma.delete(nome); clearInterval(battito); battito = setInterval(() => jpost('blocco', { k: 'da-sito-' + nome, azione: 'prendi' }).catch(() => {}), 5 * 60e3);
+      return { stato: 'si' };
+    } catch (err) { return { stato: 'si', avviso: String(err.message || err) }; }
+  });
+  ipcMain.handle('acc-chiudi', async (e, nome) => { clearInterval(battito); await svuota(); if (online().has(nome) && tok()) await jpost('blocco', { k: 'da-sito-' + nome, azione: 'lascia' }).catch(() => {}); if (aperto === nome) aperto = ''; return true; });
+  ipcMain.handle('acc-guarda', async (e, nome) => { ferma.add(nome); return true; });
+
+  /* ogni salvataggio di un sito portato online va anche online (dopo un attimo, l'ultimo vince) */
+  const coda = new Map(); let timer = 0;
+  async function svuota() {
+    clearTimeout(timer); timer = 0; const giro = [...coda]; coda.clear();
+    for (const [k, v] of giro) { try { const r = await api('voce?k=' + encodeURIComponent(k), { method: 'PUT', headers: { 'content-type': 'text/plain; charset=utf-8' }, body: v });
+        if (r.status === 409) { const j = await r.json().catch(() => ({})); ferma.add(k.slice(8));
+          const w = BrowserWindow.getAllWindows()[0]; if (w) dialog.showMessageBox(w, { type: 'warning', title: 'Domus Astra', message: `Adesso il sito lo sta modificando ${j.chi || 'un’altra persona'}: le tue ultime modifiche restano sul PC ma non vanno online. Riapri il sito quando ha finito.` }); }
+        else if (!r.ok) coda.set(k, v); } catch { coda.set(k, v); } }
+    if (coda.size) timer = setTimeout(svuota, 15000);
+  }
+  return {
+    dopoScrittura(k, v) {
+      if (!k.startsWith('da-sito-')) return; const nome = k.slice(8);
+      if (!tok() || ferma.has(nome) || !online().has(nome)) return;
+      coda.set(k, v); clearTimeout(timer); timer = setTimeout(svuota, 1500);
+    },
+    ruoli: RUOLI,
+  };
+}
+module.exports = { registra, RUOLI };

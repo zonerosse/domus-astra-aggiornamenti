@@ -1,5 +1,5 @@
 {
- "versione": "0.1.224",
- "note": "Persone del sito: collega il programma al tuo account online e porta un sito online per lavorarci in più persone",
- "file": "versioni/0.1.224.json"
+ "versione": "0.1.225",
+ "note": "Correzione: il programma non partiva dopo l'aggiornamento 0.1.224",
+ "file": "versioni/0.1.225.json"
 }
