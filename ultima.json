@@ -1,5 +1,5 @@
 {
- "versione": "0.1.225",
- "note": "Correzione: il programma non partiva dopo l'aggiornamento 0.1.224",
- "file": "versioni/0.1.225.json"
+ "versione": "0.1.226",
+ "note": "Schede delle funzioni aggiornate: negozio completo e più persone sullo stesso sito",
+ "file": "versioni/0.1.226.json"
 }
