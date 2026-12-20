@@ -1,5 +1,5 @@
 {
- "versione": "0.1.221",
- "note": "Account Cloudflare per sito: ogni sito può andare su un account diverso, per esempio quello del cliente",
- "file": "versioni/0.1.221.json"
+ "versione": "0.1.222",
+ "note": "Negozio più completo: varianti, pezzi in magazzino, codici sconto, più foto per prodotto, email ai clienti con Resend",
+ "file": "versioni/0.1.222.json"
 }
