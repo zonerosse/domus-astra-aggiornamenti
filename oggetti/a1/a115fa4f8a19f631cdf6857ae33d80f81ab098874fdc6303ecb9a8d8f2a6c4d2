@@ -1,0 +1,125 @@
+{
+  "routes": [
+    {
+      "routePath": "/api/blog/foto/:id",
+      "mountPath": "/api/blog/foto",
+      "method": "GET",
+      "module": [
+        "api/blog/foto/[id].js:onRequestGet"
+      ]
+    },
+    {
+      "routePath": "/api/negozio/ordine",
+      "mountPath": "/api/negozio",
+      "method": "POST",
+      "module": [
+        "api/negozio/ordine.js:onRequestPost"
+      ]
+    },
+    {
+      "routePath": "/api/negozio/paypal",
+      "mountPath": "/api/negozio",
+      "method": "GET",
+      "module": [
+        "api/negozio/paypal.js:onRequestGet"
+      ]
+    },
+    {
+      "routePath": "/api/negozio/scorte",
+      "mountPath": "/api/negozio",
+      "method": "GET",
+      "module": [
+        "api/negozio/scorte.js:onRequestGet"
+      ]
+    },
+    {
+      "routePath": "/api/negozio/stato",
+      "mountPath": "/api/negozio",
+      "method": "GET",
+      "module": [
+        "api/negozio/stato.js:onRequestGet"
+      ]
+    },
+    {
+      "routePath": "/api/modifiche/:id",
+      "mountPath": "/api/modifiche",
+      "method": "GET",
+      "module": [
+        "api/modifiche/[id].js:onRequestGet"
+      ]
+    },
+    {
+      "routePath": "/api/admin/:cosa*",
+      "mountPath": "/api/admin",
+      "method": "",
+      "module": [
+        "api/admin/[[cosa]].js:onRequest"
+      ]
+    },
+    {
+      "routePath": "/api/avviso",
+      "mountPath": "/api",
+      "method": "GET",
+      "module": [
+        "api/avviso.js:onRequestGet"
+      ]
+    },
+    {
+      "routePath": "/api/contatto",
+      "mountPath": "/api",
+      "method": "POST",
+      "module": [
+        "api/contatto.js:onRequestPost"
+      ]
+    },
+    {
+      "routePath": "/api/iscrizione",
+      "mountPath": "/api",
+      "method": "POST",
+      "module": [
+        "api/iscrizione.js:onRequestPost"
+      ]
+    },
+    {
+      "routePath": "/api/prenota",
+      "mountPath": "/api",
+      "method": "GET",
+      "module": [
+        "api/prenota.js:onRequestGet"
+      ]
+    },
+    {
+      "routePath": "/api/prenota",
+      "mountPath": "/api",
+      "method": "POST",
+      "module": [
+        "api/prenota.js:onRequestPost"
+      ]
+    },
+    {
+      "routePath": "/api/visita",
+      "mountPath": "/api",
+      "method": "POST",
+      "module": [
+        "api/visita.js:onRequestPost"
+      ]
+    },
+    {
+      "routePath": "/:pagina*",
+      "mountPath": "/",
+      "method": "",
+      "module": [
+        "[[pagina]].js:onRequest"
+      ]
+    },
+    {
+      "routePath": "/",
+      "mountPath": "/",
+      "method": "",
+      "middleware": [
+        "_middleware.js:onRequest"
+      ]
+    }
+  ],
+  "baseURL": "/"
+}

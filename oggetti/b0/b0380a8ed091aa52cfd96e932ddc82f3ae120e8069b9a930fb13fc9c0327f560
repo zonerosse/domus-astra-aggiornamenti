@@ -1,0 +1,10 @@
+/* Domus Astra · tocchi su Chiama, WhatsApp ed email (le pagine viste le conta già il contatore delle pagine);
+   i link verso altri siti servono ai «Percorsi di visita» (anteprima 256) */
+(function () {
+  var manda = function (d) { try { var b = JSON.stringify(d); if (navigator.sendBeacon) navigator.sendBeacon('/api/visita', new Blob([b], { type: 'application/json' })); else fetch('/api/visita', { method: 'POST', body: b, headers: { 'content-type': 'application/json' }, keepalive: true }); } catch (e) {} };
+  document.addEventListener('click', function (e) {
+    var a = e.target.closest && e.target.closest('a[href]'); if (!a) return; var h = a.getAttribute('href') || '';
+    if (/^tel:/i.test(h)) manda({ t: 'tel' }); else if (/wa\.me|whatsapp/i.test(h)) manda({ t: 'wa' }); else if (/^mailto:/i.test(h)) manda({ t: 'mail' });
+    else if (/^https?:/i.test(h)) { try { var u = new URL(h); if (u.host !== location.host) { var s = ''; try { s = sessionStorage.getItem('da_v') || ''; } catch (e) {} if (s) manda({ t: 'out', h: u.hostname, s: s }); } } catch (e) {} }
+  }, true);
+})();

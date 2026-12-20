@@ -1,0 +1,7 @@
+<!DOCTYPE html>
+<html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow">
+<title>Area riservata</title><link rel="stylesheet" href="/admin/admin.css"></head><body>
+<header class="ad-top"><h1 class="ad-h1">Area riservata</h1><small id="chi"></small><a href="/" class="ad-sito">Vai al sito</a></header>
+<nav class="ad-tab" id="tab"></nav>
+<main id="vista"><p class="ad-n">Carico…</p></main>
+<script src="/admin/admin.js" defer></script></body></html>
