@@ -1,5 +1,5 @@
 {
- "versione": "0.1.270",
- "note": "Nuovo blocco «Negozio esterno»: Ecwid, Snipcart, Shopify o un altro servizio, caricato solo quando serve.",
- "file": "versioni/0.1.270.json"
+ "versione": "0.1.271",
+ "note": "Negozio esterno: Snipcart provato con un carrello vero",
+ "file": "versioni/0.1.271.json"
 }
