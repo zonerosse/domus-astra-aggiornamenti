@@ -1,0 +1,68 @@
+/* Il ponte fra la pagina del programma e il PC: leggere e scrivere i siti, aprire una cartella, chiedere i controlli di Sottosopra, mettere online i siti. Niente altro. */
+const { contextBridge, ipcRenderer, webFrame } = require('electron');
+/* più persone sullo stesso sito (anteprima 240, parte 4): finestra «lo sta modificando un altro», come nella versione nel browser */
+function chiediBlocco(chi) { return new Promise((fatto) => {
+  const d = document.createElement('div'); d.setAttribute('role', 'dialog'); d.setAttribute('aria-modal', 'true'); d.setAttribute('aria-labelledby', 'da-bl-t');
+  d.style.cssText = 'position:fixed;inset:0;z-index:100000;background:rgba(15,23,42,.55);display:flex;align-items:center;justify-content:center;padding:20px;font:15px/1.5 system-ui,sans-serif';
+  const bt = (a, t, sec) => `<button type="button" data-a="${a}" style="border:1px solid #1e3a5f;background:${sec ? '#fff' : '#1e3a5f'};color:${sec ? '#1e3a5f' : '#fff'};border-radius:10px;padding:9px 14px;font:inherit;font-weight:600;cursor:pointer">${t}</button>`;
+  d.innerHTML = `<div style="background:#fff;border-radius:16px;padding:26px;max-width:480px;box-shadow:0 10px 30px rgba(31,45,66,.2)"><h2 id="da-bl-t" style="margin:0 0 8px;font-size:20px;color:#1f2d42"></h2><p style="color:#46536a;margin:0 0 10px">Per non perdere il lavoro di nessuno il sito lo modifica una persona alla volta. Puoi aspettare che finisca oppure guardare il sito senza cambiare niente.</p><p data-st aria-live="polite" style="min-height:1.4em;margin:0 0 8px;color:#1f2d42"></p><div style="display:flex;flex-wrap:wrap;gap:8px">${bt('aspetta', 'Aspetta che finisca')}${bt('guarda', 'Guarda soltanto', 1)}${bt('no', 'Torna ai siti', 1)}</div></div>`;
+  d.querySelector('h2').textContent = 'Adesso sta modificando ' + chi; document.body.append(d); d.querySelector('button').focus();
+  d.addEventListener('click', (e) => { const a = e.target.closest('[data-a]')?.dataset.a; if (!a) return;
+    if (a === 'aspetta') { e.target.disabled = true; d.querySelector('[data-st]').textContent = 'Aspetto… il sito si apre da solo appena è libero.'; fatto({ aspetta: true, chiudi: () => d.remove() }); return; }
+    d.remove(); fatto({ scelta: a }); }); }); }
+const RUOLI = { tutto: 'tutto, anche mettere online', testi: 'testi e foto delle pagine', blog: 'solo il Blog', negozio: 'solo il Negozio' };
+contextBridge.exposeInMainWorld('domus', {
+  leggi: (k) => ipcRenderer.sendSync('leggi', k),
+  scrivi: (k, v) => ipcRenderer.sendSync('scrivi', k, v),
+  apriCartella: () => ipcRenderer.invoke('apri-cartella'),
+  mostraCartella: (nome) => ipcRenderer.invoke('mostra-cartella', nome),
+  rete: (url) => ipcRenderer.invoke('rete', url),
+  cercaWeb: (q) => ipcRenderer.invoke('cerca-web', q),
+  sitoIa: (d) => ipcRenderer.invoke('sito-ia', d),
+  traduci: (d) => ipcRenderer.invoke('traduci', d),
+  leggiSito: (u) => ipcRenderer.invoke('leggi-sito', u),
+  fotoSito: (u) => ipcRenderer.invoke('foto-sito', u),
+  fileSito: (u) => ipcRenderer.invoke('file-sito', u),
+  cestina: (nome) => ipcRenderer.invoke('cestina', nome),
+  copieElenco: (nome) => ipcRenderer.invoke('copie-elenco', nome),
+  copiaLeggi: (nome, file) => ipcRenderer.invoke('copia-leggi', nome, file),
+  copiaOra: (nome) => ipcRenderer.invoke('copia-ora', nome),
+  linkProva: (urls) => ipcRenderer.invoke('link-prova', urls),
+  fotoTel: (d) => ipcRenderer.invoke('foto-tel', d),
+  fotoTema: (d) => ipcRenderer.invoke('foto-tema', d),
+  fotoWeb: (d) => ipcRenderer.invoke('foto-web', d),
+  suAggiornamento: (cb) => ipcRenderer.on('aggiornamento', (e, v) => cb(v)),
+  suAvanzamento: (cb) => ipcRenderer.on('agg-avanzamento', (e, a) => cb(a)),
+  aggiorna: () => ipcRenderer.invoke('aggiorna'),
+  info: () => ipcRenderer.invoke('info'),
+  cercaAggiornamenti: () => ipcRenderer.invoke('cerca-agg'),
+  salvaChiave: (id, valore) => ipcRenderer.invoke('chiave-salva', id, valore),
+  haChiave: (id) => ipcRenderer.invoke('chiave-c-e', id),
+  /* account online e più persone sullo stesso sito (anteprima 240, parte 4) */
+  accStato: () => ipcRenderer.invoke('acc-stato'),
+  accCollega: () => ipcRenderer.invoke('acc-collega'),
+  accPorta: (nome) => ipcRenderer.invoke('acc-porta', nome),
+  persone: async (nome) => { const x = await ipcRenderer.invoke('acc-persone', nome); return x && x.ok ? x.persone : []; },
+  invita: (nome, email, ruolo) => ipcRenderer.invoke('acc-invita', nome, email, ruolo),
+  togliPersona: (nome, email) => ipcRenderer.invoke('acc-togli', nome, email),
+  ruoli: RUOLI,
+  apriSito: async (r) => { let x = await ipcRenderer.invoke('acc-apri', r.nome); if (x.stato !== 'occupato') return 'si';
+    const c = await chiediBlocco(x.chi); if (c.scelta === 'no') return 'no'; if (c.scelta === 'guarda') { await ipcRenderer.invoke('acc-guarda', r.nome); return 'guarda'; }
+    while (true) { await new Promise((ok) => setTimeout(ok, 20000)); x = await ipcRenderer.invoke('acc-apri', r.nome); if (x.stato !== 'occupato') break; } c.chiudi(); return 'si'; },
+  chiudiSito: (r) => ipcRenderer.invoke('acc-chiudi', r.nome),
+  resendProva: (k) => ipcRenderer.invoke('resend-prova', k),
+  provaCollegamento: (dove, dati) => ipcRenderer.invoke('collega-prova', dove, dati),
+  dominio: (azione, dati) => ipcRenderer.invoke('dominio', azione, dati),
+  pubblica: (richiesta) => ipcRenderer.invoke('pubblica', richiesta),
+  serviziInfo: (id) => ipcRenderer.invoke('servizi-info', id),
+  serviziProva: (conto, base) => ipcRenderer.invoke('servizi-prova', conto, base),
+  modificheLeggi: (conto, d1, kv) => ipcRenderer.invoke('modifiche-leggi', conto, d1, kv),
+  modificheTogli: (conto, d1, ids, kv) => ipcRenderer.invoke('modifiche-togli', conto, d1, ids, kv),
+  articoliLeggi: (conto, d1) => ipcRenderer.invoke('articoli-leggi', conto, d1),
+  articoliTogli: (conto, d1, ids) => ipcRenderer.invoke('articoli-togli', conto, d1, ids),
+  conferma: (t) => ipcRenderer.sendSync('conferma', String(t ?? '')),
+  avviso: (t) => ipcRenderer.sendSync('avviso', String(t ?? '')),
+  suPubblica: (cb) => { ipcRenderer.removeAllListeners('pub-avanzamento'); ipcRenderer.on('pub-avanzamento', (e, a) => cb(a)); },
+});
+/* conferma() e alert() della pagina passano dal programma: così dopo la finestrella la tastiera non si blocca (vedi main.js) */
+webFrame.executeJavaScript("window.confirm = function (t) { return window.domus.conferma(t); }; window.alert = function (t) { window.domus.avviso(t); };");
