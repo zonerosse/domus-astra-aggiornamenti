@@ -1,5 +1,5 @@
 {
- "versione": "0.1.269",
- "note": "Porta il tuo sito: strumenti del sito vecchio funzionanti, schede larghe, numeri, scritte sopra i titoli, foto che si alternano, modulo con le domande in più.",
- "file": "versioni/0.1.269.json"
+ "versione": "0.1.270",
+ "note": "Nuovo blocco «Negozio esterno»: Ecwid, Snipcart, Shopify o un altro servizio, caricato solo quando serve.",
+ "file": "versioni/0.1.270.json"
 }
