@@ -1,5 +1,5 @@
 {
- "versione": "0.1.262",
- "note": "Porta il tuo sito: anche i documenti PDF del vecchio sito, allo stesso indirizzo",
- "file": "versioni/0.1.262.json"
+ "versione": "0.1.263",
+ "note": "I siti salvano più in fretta: foto e documenti stanno a parte e non si riscrivono a ogni modifica",
+ "file": "versioni/0.1.263.json"
 }
