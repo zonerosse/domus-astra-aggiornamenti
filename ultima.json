@@ -1,5 +1,5 @@
 {
- "versione": "0.1.310",
- "note": "Importa da Figma (compare quando il collegamento con Figma è pronto)",
- "file": "versioni/0.1.310.json"
+ "versione": "0.1.311",
+ "note": "Importa da Figma provato su un file vero: sezioni, schede, spunte e recensioni riconosciute anche nei disegni senza cartelle",
+ "file": "versioni/0.1.311.json"
 }
