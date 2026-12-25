@@ -1,5 +1,5 @@
 {
- "versione": "0.1.301",
- "note": "Newsletter anche su Mailchimp o Brevo: scegli in Funzioni e servizi, metti chiave e lista.",
- "file": "versioni/0.1.301.json"
+ "versione": "0.1.302",
+ "note": "Eventi, biglietti con codice QR e donazioni: nuove funzioni in «Funzioni e servizi» e scheda «Eventi».",
+ "file": "versioni/0.1.302.json"
 }
