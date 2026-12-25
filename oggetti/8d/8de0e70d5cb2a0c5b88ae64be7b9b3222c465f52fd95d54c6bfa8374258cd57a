@@ -1,0 +1,110 @@
+/* Domus Astra · Negozio (anteprima 163): la cassa del carrello (controllo antispam, ordine al server del sito, pagamento
+   su Stripe o PayPal) e la pagina «Ordine ricevuto». Il carrello e i conti li fa lo script della pagina (window.NG). */
+(function () {
+  var eu = function (c) { return '€ ' + (c / 100).toLocaleString('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };
+  var F = document.querySelector('form[data-ng-cassa]:not([data-ng-wa])');
+  if (F) {
+    var CHIAVE = 'DOMUS_TS_SITEKEY', c = F.querySelector('.sv-ts'), m = F.querySelector('.sv-esito'), b = F.querySelector('[data-ng-vai]');
+    window.svNgTs = function () { if (c && window.turnstile) F._ts = window.turnstile.render(c, { sitekey: CHIAVE, language: 'it' }); };
+    var s = document.createElement('script'); s.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit&onload=svNgTs'; s.async = true; document.head.appendChild(s);
+    if (/[?&]annullato=1/.test(location.search) && m) { m.textContent = 'Pagamento annullato: il carrello è ancora qui, puoi riprovare.'; m.className = 'sv-esito no'; }
+    var testo = function () { var p = F.querySelector('input[name=pag]:checked'); if (b) b.textContent = p && p.value === 'posto' ? 'Conferma l’ordine' : 'Vai al pagamento'; };
+    F.addEventListener('change', testo); testo();
+    F.addEventListener('submit', function (e) {
+      e.preventDefault(); if (!window.NG) return;
+      var k = NG.conti(); if (!k.righe.length) return;
+      var d = {}; new FormData(F).forEach(function (v, x) { d[x] = v; });
+      d.cond = !!F.querySelector('input[name=cond]:checked'); d.righe = NG.carrello(); d.codice = k.codice || '';
+      d.ts = window.turnstile && F._ts !== undefined ? window.turnstile.getResponse(F._ts) : '';
+      if (!d.ts) { m.textContent = 'Aspetta un attimo il controllo antispam, poi riprova.'; m.className = 'sv-esito no'; return; }
+      b.disabled = true; var t = b.textContent; b.textContent = 'Un momento…'; m.textContent = ''; m.className = 'sv-esito';
+      fetch('/api/negozio/ordine', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(d) })
+        .then(function (r) { return r.json().catch(function () { return {}; }); })
+        .then(function (j) {
+          if (j.ok && j.url) { try { sessionStorage.setItem('ng-ultimo', '1'); } catch (x) {} location.href = j.url; return; }
+          m.textContent = 'Non è partito: ' + (j.errore || 'riprova tra poco') + '.'; m.className = 'sv-esito no'; b.disabled = false; b.textContent = t;
+          if (window.turnstile && F._ts !== undefined) window.turnstile.reset(F._ts);
+        })
+        .catch(function () { m.textContent = 'Non è partito: controlla la connessione e riprova.'; m.className = 'sv-esito no'; b.disabled = false; b.textContent = t; });
+    });
+  }
+  /* «Per vendere» (anteprima 292): abbonamento, buono regalo, credito del buono, buono da stampare, «I miei acquisti», carrello ripreso */
+  var X = [].slice.call(document.querySelectorAll('form[data-ng-abb],form[data-ng-buono]'));
+  if (X.length) {
+    var tsPronto = function () { X.forEach(function (f) { var c2 = f.querySelector('.sv-ts'); if (c2 && window.turnstile && f._ts === undefined) f._ts = window.turnstile.render(c2, { sitekey: 'DOMUS_TS_SITEKEY', language: 'it' }); }); };
+    /* l'antispam si carica solo quando si comincia a compilare: la pagina del prodotto resta leggera (PageSpeed) */
+    var tsVia = false, tsCarica = function () { if (tsVia) return; tsVia = true;
+      if (window.turnstile) tsPronto(); else { var vecchio = window.svNgTs; window.svNgTs = function () { if (vecchio) vecchio(); tsPronto(); };
+        if (!document.querySelector('script[src*="challenges.cloudflare.com/turnstile"]')) { var s2 = document.createElement('script'); s2.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit&onload=svNgTs'; s2.async = true; document.head.appendChild(s2); } } };
+    X.forEach(function (f) { f.addEventListener('focusin', tsCarica); f.addEventListener('click', tsCarica); });
+    if (/[?&]annullato=1/.test(location.search)) X.forEach(function (f) { var e2 = f.querySelector('.sv-esito'); if (e2) { e2.textContent = 'Pagamento annullato: puoi riprovare.'; e2.className = 'sv-esito no'; } });
+    X.forEach(function (f) {
+      var tagli = [].slice.call(f.querySelectorAll('.ng-buo-x')), al = [].slice.call(f.querySelectorAll('.ng-buo-al'));
+      tagli.forEach(function (b2) { b2.addEventListener('click', function () { tagli.forEach(function (x) { x.setAttribute('aria-pressed', x === b2 ? 'true' : 'false'); }); al.forEach(function (x) { x.hidden = b2.getAttribute('data-v') !== '0'; }); if (b2.getAttribute('data-v') === '0' && al[1]) al[1].focus(); }); });
+      var dt = f.querySelector('input[name=consegna]'); if (dt) { var d0 = new Date(); dt.min = new Date(d0.getTime() + 864e5).toISOString().slice(0, 10); dt.max = new Date(d0.getTime() + 29 * 864e5).toISOString().slice(0, 10); }
+      var chi = null; f.addEventListener('click', function (e) { var b3 = e.target.closest('button[type=submit]'); if (b3) chi = b3; });
+      f.addEventListener('submit', function (e) {
+        e.preventDefault(); var m2 = f.querySelector('.sv-esito'), b4 = chi || f.querySelector('button[type=submit]'); if (!b4) return;
+        var d = {}; new FormData(f).forEach(function (v, x) { d[x] = v; }); d.cond = !!f.querySelector('input[name=cond]:checked');
+        var ab = f.hasAttribute('data-ng-abb'); d.id = f.getAttribute(ab ? 'data-ng-abb' : 'data-ng-buono');
+        if (!ab) { var sc = f.querySelector('.ng-buo-x[aria-pressed=true]'); d.valore = sc && sc.getAttribute('data-v') !== '0' ? sc.getAttribute('data-v') : (d.cifra || ''); d.pag = b4.getAttribute('data-pag') || 'carta'; }
+        if (!f.checkValidity()) { m2.textContent = 'Controlla i campi: mancano dati.'; m2.className = 'sv-esito no'; var bad = f.querySelector(':invalid'); if (bad) bad.focus(); return; }
+        d.ts = window.turnstile && f._ts !== undefined ? window.turnstile.getResponse(f._ts) : '';
+        if (!d.ts) { m2.textContent = 'Aspetta un attimo il controllo antispam, poi riprova.'; m2.className = 'sv-esito no'; return; }
+        var tt = b4.textContent; b4.disabled = true; b4.textContent = 'Un momento…'; m2.textContent = ''; m2.className = 'sv-esito';
+        fetch(ab ? '/api/negozio/abbonamento' : '/api/negozio/buono', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(d) })
+          .then(function (r) { return r.json().catch(function () { return {}; }); })
+          .then(function (j) { if (j.ok && j.url) { location.href = j.url; return; } m2.textContent = 'Non è partito: ' + (j.errore || 'riprova tra poco') + '.'; m2.className = 'sv-esito no'; b4.disabled = false; b4.textContent = tt; if (window.turnstile && f._ts !== undefined) window.turnstile.reset(f._ts); })
+          .catch(function () { m2.textContent = 'Non è partito: controlla la connessione e riprova.'; m2.className = 'sv-esito no'; b4.disabled = false; b4.textContent = tt; });
+      });
+    });
+  }
+  [].forEach.call(document.querySelectorAll('form[data-ng-credito]'), function (f) {
+    f.addEventListener('submit', function (e) { e.preventDefault(); var m3 = f.querySelector('.sv-esito'), c3 = (f.querySelector('input[name=c]') || {}).value || ''; if (!c3.trim()) { m3.textContent = 'Scrivi il codice del buono.'; return; }
+      m3.textContent = 'Un momento…'; fetch('/api/negozio/credito?c=' + encodeURIComponent(c3.trim()), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
+        m3.className = 'sv-esito' + (j.ok && !j.scaduto ? ' si' : ' no'); m3.textContent = !j.ok ? 'Questo buono non esiste.' : j.scaduto ? 'Questo buono è scaduto.' : 'Credito: ' + eu(j.credito) + ' su ' + eu(j.valore) + (j.scade ? ', valido fino al ' + j.scade.split('-').reverse().join('/') : '') + '.'; })
+        .catch(function () { m3.textContent = 'Non riesco a controllare adesso: riprova tra poco.'; }); }); });
+  var BP = document.querySelector('[data-ng-bp]');
+  if (BP) { var qb = new URLSearchParams(location.search);
+    fetch('/api/negozio/buono?c=' + encodeURIComponent(qb.get('c') || '') + '&k=' + encodeURIComponent(qb.get('k') || ''), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
+      if (!j.ok) { BP.innerHTML = '<p>Buono non trovato: controlla il link nell’email.</p>'; return; } var b = j.buono, h = function (s) { var e = document.createElement('span'); e.textContent = s; return e.innerHTML; };
+      BP.innerHTML = '<div class="ng-bp-c"><p class="ng-bp-s">' + h(b.sito) + '</p><p class="ng-bp-v">' + eu(b.valore) + '</p><p class="ng-bp-p">Per ' + h(b.a) + ', da ' + h(b.da) + '</p>' + (b.messaggio ? '<p class="ng-bp-m">' + h(b.messaggio) + '</p>' : '') +
+        '<div class="ng-bp-q" aria-hidden="true"></div><p class="ng-bp-k">' + h(b.c) + '</p><p class="ng-bp-n">Credito rimasto: ' + eu(b.credito) + (b.scade ? ' · valido fino al ' + b.scade.split('-').reverse().join('/') : '') + (b.scaduto ? ' · scaduto' : '') + '</p></div><p><button type="button" class="btn" data-ng-stampa>Stampa il buono</button></p>';
+      var q = BP.querySelector('.ng-bp-q'); if (q && window.qrcode) { var g = window.qrcode(0, 'M'); g.addData(b.c); g.make(); q.innerHTML = g.createSvgTag({ cellSize: 4, margin: 0, scalable: true }); }
+      BP.querySelector('[data-ng-stampa]').addEventListener('click', function () { window.print(); });
+    }).catch(function () { BP.innerHTML = '<p>Non riesco a caricare il buono adesso: riprova tra poco.</p>'; }); }
+  var AQ = document.querySelector('[data-ng-acq]');
+  if (AQ) fetch('/api/negozio/miei', { cache: 'no-store', credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (j) {
+    var h = function (s) { var e = document.createElement('span'); e.textContent = s; return e.innerHTML; };
+    if (!j.ok) { AQ.innerHTML = '<p>Entra con la tua email per vedere i tuoi acquisti.</p><p><button type="button" class="btn" data-cl-entra>Entra</button></p>'; var be = AQ.querySelector('[data-cl-entra]'); be.addEventListener('click', function () { var x = document.querySelector('.cl-entra,[data-cl-apri]'); if (x) x.click(); }); return; }
+    if (!j.acquisti.length) { AQ.innerHTML = '<p>Qui trovi i file comprati e gli abbonamenti. Per ora non c’è niente.</p>'; return; }
+    AQ.innerHTML = j.acquisti.map(function (a) { return '<div class="ng-acq-o"><p class="ng-acq-h">Ordine n. ' + h(a.n) + ' · ' + new Date(a.quando).toLocaleDateString('it-IT') + '</p>' +
+      (a.files.length ? '<ul>' + a.files.map(function (f) { return '<li><a href="' + h(f.url) + '">' + h(f.nome) + '</a> <span>' + h(f.prodotto) + '</span></li>'; }).join('') + '</ul>' : '') +
+      (a.abbonamento ? '<p><a href="' + h(a.abbonamento.url) + '">Gestisci l’abbonamento ' + h(a.abbonamento.nome) + '</a></p>' : '') + '</div>'; }).join('');
+  }).catch(function () { AQ.innerHTML = '<p>Non riesco a caricare i tuoi acquisti adesso: riprova tra poco.</p>'; });
+  (function () { var q2 = new URLSearchParams(location.search); if (!F || !q2.get('r') || !q2.get('k')) return;
+    fetch('/api/negozio/riprendi?r=' + encodeURIComponent(q2.get('r')) + '&k=' + encodeURIComponent(q2.get('k')), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
+      if (j.ok && j.righe && j.righe.length) { try { localStorage.setItem('ng-car', JSON.stringify(j.righe)); } catch (x) {} } location.replace(location.pathname); }).catch(function () {}); })();
+  /* pagina «Ordine ricevuto»: com'è l'ordine; se è pagato (o si paga al ritiro) il carrello si svuota */
+  var O = document.querySelector('[data-ng-ordine]'); if (!O) return;
+  var q = new URLSearchParams(location.search), n = q.get('n'), sess = q.get('s') || ''; if (!n) return;
+  var T = O.querySelector('[data-ng-ot]'), M = O.querySelector('[data-ng-om]'), D = O.querySelector('[data-ng-od]'), giri = 0;
+  var svuota = function () { try { localStorage.removeItem('ng-car'); } catch (x) {} var p = document.querySelector('.ng-pill'); if (p) p.remove(); };
+  (function guarda() {
+    fetch('/api/negozio/stato?n=' + encodeURIComponent(n) + '&s=' + encodeURIComponent(sess), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
+      if (!j.ok) { T.textContent = 'Ordine non trovato'; M.textContent = 'Controlla il link oppure contattaci.'; return; }
+      var o = j.ordine;
+      if (o.stato === 'attesa') { if (giri++ < 5) { M.textContent = 'Aspetto la conferma del pagamento…'; setTimeout(guarda, 2500); return; }
+        T.textContent = 'Pagamento non ancora confermato'; M.textContent = 'Se hai pagato, la conferma arriva tra poco: ti scriviamo noi. Se hai annullato, il carrello è ancora qui.'; }
+      else if (o.stato === 'annullato' || o.stato === 'errore') { T.textContent = 'Ordine non completato'; M.textContent = 'Il pagamento non è andato a buon fine. Puoi riprovare dal carrello.'; }
+      else { if (o.consegna !== 'buono' && o.consegna !== 'abbonamento') svuota(); T.textContent = o.consegna === 'abbonamento' ? 'Grazie, abbonamento attivo' : 'Grazie, ordine ricevuto';
+        M.textContent = o.pagamento === 'posto' ? 'Ti avvisiamo quando è pronto: paghi al ritiro.' : o.consegna === 'digitale' ? 'Ti abbiamo mandato per email i link per scaricare.' : o.consegna === 'buono' ? 'Il buono parte per email a chi lo hai regalato, nel giorno che hai scelto.' : o.consegna === 'abbonamento' ? 'Ti abbiamo mandato per email il link per gestire l’abbonamento.' : (o.consegna === 'spedizione' ? 'Pagamento ricevuto. Ti avvisiamo quando lo spediamo.' : 'Pagamento ricevuto. Ti avvisiamo quando è pronto per il ritiro.'); }
+      D.className = 'ng-od'; D.innerHTML = '';
+      var add = function (a, b) { var p = document.createElement('p'); p.textContent = a + (b ? ' ' + b : ''); D.appendChild(p); };
+      add('Ordine n.', o.numero);
+      o.righe.forEach(function (r) { add(r.q + ' × ' + r.nome, eu(r.prezzo * r.q)); });
+      if (o.spedizione) add('Spedizione', eu(o.spedizione));
+      add('Totale', eu(o.totale));
+    }).catch(function () { M.textContent = 'Non riesco a controllare l’ordine adesso: riprova tra poco.'; });
+  })();
+})();
