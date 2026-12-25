@@ -1,0 +1,128 @@
+/* Domus Astra · Prenotazioni con calendario (anteprima 153): servizio o persone, giorno, ora, dati; controllo antispam di Cloudflare.
+   Le ore libere si calcolano qui e il server le ricontrolla prima di salvare. */
+(function () {
+  var box = document.querySelector('.pzb[data-pz]'); if (!box) return;
+  var R = {}; try { R = JSON.parse(box.querySelector('.pz-dati').textContent); } catch (e) { return; }
+  /* Prenotazioni (anteprima 153): quali ore sono libere in un giorno. Stessa logica nel sito (sv-prenota.js) e nel server. */
+  function pzMin(h) { var m = /^(\d{1,2}):(\d{2})$/.exec(String(h || '')); return m ? +m[1] * 60 + +m[2] : -1; }
+  function pzOra(n) { var h = n / 60 | 0, m = n % 60; return (h < 10 ? '0' : '') + h + ':' + (m < 10 ? '0' : '') + m; }
+  function pzOre1(cfg, giorno, durata, persone, occ, adesso) {
+    var d = new Date(giorno + 'T12:00:00Z'); if (isNaN(d)) return [];
+    var w = (d.getUTCDay() + 6) % 7, o = (cfg.orari || [])[w]; if (!o) return [];
+    var f = (cfg.ferie || []); for (var i = 0; i < f.length; i++) if (f[i].dal && giorno >= f[i].dal && giorno <= (f[i].al || f[i].dal)) return [];
+    var oggi = adesso.giorno, lim = new Date(oggi + 'T12:00:00Z'); lim.setUTCDate(lim.getUTCDate() + (+cfg.anticipo || 60));
+    if (giorno < oggi || giorno > lim.toISOString().slice(0, 10)) return [];
+    var passo = Math.max(10, +cfg.passo || 30), posti = Math.max(1, +cfg.posti || 1), tav = cfg.tipo === 'tav', dur = tav ? 0 : Math.max(10, +durata || passo);
+    var min = giorno === oggi ? adesso.min + (+cfg.minOre || 0) * 60 : -1, out = [];
+    [[o.a, o.c], [o.a2, o.c2]].forEach(function (x) {
+      var a = pzMin(x[0]), c = pzMin(x[1]); if (a < 0 || c <= a) return;
+      for (var t = a; tav ? t <= c - passo : t + dur <= c; t += passo) {
+        var libero = t > min;
+        if (libero) {
+          if (tav) { var p = 0; (occ || []).forEach(function (b) { if (pzMin(b.ora) === t) p += +b.persone || 1; }); libero = p + (+persone || 1) <= posti; }
+          else { var n = 0; (occ || []).forEach(function (b) { var s = pzMin(b.ora), e = s + (+b.durata || passo); if (s < t + dur && t < e) n++; }); libero = n < posti; }
+        }
+        out.push({ ora: pzOra(t), libero: libero });
+      }
+    });
+    return out;
+  }
+  /* con le persone (anteprima 296): ogni persona ha i suoi orari e un posto alla volta; «chi» vuoto = chiunque sia libero */
+  function pzOre(cfg, giorno, durata, persone, occ, adesso, chi) {
+    var P = cfg.persone || []; if (!P.length || cfg.tipo === 'tav') return pzOre1(cfg, giorno, durata, persone, occ, adesso);
+    var m = {}, k;
+    P.forEach(function (p) { if (chi && p.n !== chi) return; var c = {}; for (k in cfg) c[k] = cfg[k]; c.orari = p.orari; c.posti = 1;
+      pzOre1(c, giorno, durata, 1, (occ || []).filter(function (b) { return b.chi === p.n; }), adesso).forEach(function (x) {
+        var e = m[x.ora] || (m[x.ora] = { ora: x.ora, libero: false, chi: [] }); if (x.libero) { e.libero = true; e.chi.push(p.n); } }); });
+    return Object.keys(m).sort().map(function (o) { return m[o]; });
+  }
+  var G = ['lun', 'mar', 'mer', 'gio', 'ven', 'sab', 'dom'], MESI = ['gennaio', 'febbraio', 'marzo', 'aprile', 'maggio', 'giugno', 'luglio', 'agosto', 'settembre', 'ottobre', 'novembre', 'dicembre'];
+  var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
+  var tav = R.tipo === 'tav', SV = R.servizi || [], adesso = (function () { var s = new Date().toLocaleString('sv-SE', { timeZone: 'Europe/Rome' }); return { giorno: s.slice(0, 10), min: +s.slice(11, 13) * 60 + +s.slice(14, 16) }; })();
+  var PS = R.persone || [], PK = R.pacchetti || [], PG = { carta: false, paypal: false }, LG = (document.documentElement.lang || 'it').slice(0, 2);
+  var eu = function (c) { return '€ ' + (c / 100).toFixed(2).replace('.', ',').replace(',00', ''); };
+  var prezzo = function (t) { var x = SV.filter(function (v) { return v.t === t; })[0], m = /(\d+(?:[.,]\d{1,2})?)/.exec(String(x && x.p || '').replace(/\.(?=\d{3}\b)/g, '')); return m ? Math.round(+m[1].replace(',', '.') * 100) : 0; };
+  var importo = function () { return S.cod ? 0 : R.pagamento === 'acconto' ? +R.acconto || 0 : R.pagamento === 'tutto' ? prezzo(S.serv) : 0; };
+  var S = { chi: '', pag: '', compra: -1, serv: SV.length === 1 ? SV[0].t : '', pers: 2, mese: adesso.giorno.slice(0, 7), giorno: '', ora: '', occ: null, fatto: null, ts: null, invio: false, err: '' };
+  var iso = function (y, m, d) { return y + '-' + (m < 10 ? '0' : '') + m + '-' + (d < 10 ? '0' : '') + d; };
+  var durata = function () { var s = SV.filter(function (x) { return x.t === S.serv; })[0]; return s ? +s.min : +R.passo; };
+  var aperto = function (g) { return pzOre(R, g, tav ? 0 : durata() || +R.passo, S.pers, [], adesso, S.chi).length > 0; };
+  fetch('/api/prenota').then(function (r) { return r.json(); }).then(function (j) { PG = { carta: !!j.carta, paypal: !!j.paypal }; if (!S.pag) S.pag = PG.carta ? 'carta' : PG.paypal ? 'paypal' : ''; disegna(); }).catch(function () {});
+  function carica(g) { S.occ = null; fetch('/api/prenota?giorno=' + g).then(function (r) { return r.json(); }).then(function (j) { if (S.giorno === g) { S.occ = j.occupate || []; if (j.adesso) adesso = j.adesso; disegna(); } }).catch(function () { S.occ = []; disegna(); }); }
+  function ts() { var c = box.querySelector('.sv-ts'); if (!c || !window.turnstile || S.ts !== null) return; S.ts = window.turnstile.render(c, { sitekey: 'DOMUS_TS_SITEKEY', language: 'it' }); }
+  window.pzTsPronto = function () { ts(); };
+  if (!window.turnstile) { var sc = document.createElement('script'); sc.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit&onload=pzTsPronto'; sc.async = true; document.head.appendChild(sc); }
+  var forma = box.querySelector('.pz-form'), dyn = forma.querySelector('.pz-dyn'), tsBox = forma.querySelector('.sv-ts');
+  function disegna() {
+    if (S.fatto === 'attesa') { tsBox.hidden = true; dyn.innerHTML = '<div class="pz-ok" role="status"><h3>Pagamento non ancora arrivato</h3><p><b>' + esc(S.txt) + '</b></p><p>Se hai pagato, fra qualche minuto ti arriva l’email di conferma. Se hai annullato il pagamento, l’ora torna libera fra mezz’ora.</p><button type="button" class="btn pz-ancora">Torna alle prenotazioni</button></div>'; dyn.querySelector('.pz-ancora').onclick = function () { S.fatto = null; tsBox.hidden = false; disegna(); }; return; }
+    if (S.fatto) { tsBox.hidden = true; dyn.innerHTML = '<div class="pz-ok" role="status"><div class="pz-sp" aria-hidden="true"></div><h3>' + (S.fatto === 'nuova' ? 'Richiesta ricevuta' : 'Prenotazione fatta') + '</h3><p><b>' + esc(S.txt) + '</b></p><p>' + (S.fatto === 'nuova' ? 'Te la confermiamo al più presto con un messaggio.' : 'Ti aspettiamo. Per spostarla basta un messaggio.') + '</p>' + (S.email ? '<p>Il riepilogo ti arriva anche per email.</p>' : '') + '<button type="button" class="btn pz-ancora">Fai un’altra prenotazione</button></div>';
+      dyn.querySelector('.pz-ancora').onclick = function () { S.fatto = null; S.giorno = S.ora = ''; tsBox.hidden = false; if (window.turnstile && S.ts !== null) window.turnstile.reset(S.ts); disegna(); }; return; }
+    var y = +S.mese.slice(0, 4), m = +S.mese.slice(5, 7), primo = (new Date(Date.UTC(y, m - 1, 1)).getUTCDay() + 6) % 7, gm = new Date(Date.UTC(y, m, 0)).getUTCDate();
+    var cal = G.map(function (g) { return '<span class="pz-gs">' + g + '</span>'; }).join('') + new Array(primo + 1).join('<span></span>');
+    for (var i = 1; i <= gm; i++) { var g = iso(y, m, i), no = !aperto(g); cal += '<button type="button" data-g="' + g + '"' + (no ? ' disabled' : '') + ' aria-pressed="' + (S.giorno === g) + '" aria-label="' + i + ' ' + MESI[m - 1] + (no ? ', non prenotabile' : '') + '"' + (g === adesso.giorno ? ' class="pz-oggi"' : '') + '>' + i + '</button>'; }
+    var p1 = tav ? '<div class="pz-pa"><h3><i>1</i>Quante persone</h3><div class="pz-pers">' + Array.apply(null, Array(+R.maxPers || 8)).map(function (_, k) { return '<button type="button" data-p="' + (k + 1) + '" aria-pressed="' + (S.pers === k + 1) + '">' + (k + 1) + '</button>'; }).join('') + '</div></div>'
+      : SV.length > 1 ? '<div class="pz-pa"><h3><i>1</i>Servizio</h3><div class="pz-serv">' + SV.map(function (s) { return '<button type="button" data-s="' + esc(s.t) + '" aria-pressed="' + (S.serv === s.t) + '"><b>' + esc(s.t) + '</b><small>' + esc([s.min ? s.min + ' min' : '', s.p].filter(Boolean).join(' · ')) + '</small></button>'; }).join('') + '</div></div>' : '';
+    if (PS.length && !tav) p1 += '<div class="pz-pa"><h3><i>' + (p1 ? 2 : 1) + '</i>Con chi</h3><div class="pz-serv pz-chi"><button type="button" data-chi="" aria-pressed="' + (S.chi === '') + '"><b>Chiunque</b><small>la prima persona libera</small></button>' + PS.map(function (x) { return '<button type="button" data-chi="' + esc(x.n) + '" aria-pressed="' + (S.chi === x.n) + '"><b>' + esc(x.n) + '</b></button>'; }).join('') + '</div></div>';
+    var n0 = (p1.match(/class="pz-pa"/g) || []).length, ore = '<p class="pz-v">Scegli prima il giorno.</p>';
+    if (S.giorno) { if (S.occ === null) ore = '<p class="pz-v">Controllo le ore libere…</p>'; else { var L = pzOre(R, S.giorno, durata(), S.pers, S.occ, adesso, S.chi); ore = L.some(function (x) { return x.libero; }) ? '<div class="pz-ore">' + L.map(function (x) { return '<button type="button" data-o="' + x.ora + '"' + (x.libero ? '' : ' disabled') + ' aria-pressed="' + (S.ora === x.ora) + '" aria-label="' + x.ora + (x.libero ? '' : ', occupato') + '">' + x.ora + '</button>'; }).join('') + '</div>' : '<p class="pz-v">In questo giorno è tutto pieno: prova un altro giorno.</p>'; } }
+    var gd = S.giorno ? new Date(S.giorno + 'T12:00:00Z') : null, gt = gd ? G[(gd.getUTCDay() + 6) % 7] + ' ' + gd.getUTCDate() + ' ' + MESI[gd.getUTCMonth()] : '';
+    var imp = tav ? 0 : importo();
+    var manca = !tav && SV.length > 1 && !S.serv ? 'il servizio' : !S.giorno ? 'il giorno' : !S.ora ? 'l’ora' : '';
+    S.txt = gt + ' alle ' + S.ora + ' · ' + (tav ? 'tavolo per ' + S.pers : S.serv || 'appuntamento') + (S.chi ? ' · con ' + S.chi : '');
+    dyn.innerHTML = '<div class="pz-g"><div>' + p1 + '<div class="pz-pa"><h3><i>' + (n0 + 1) + '</i>Giorno</h3><div class="pz-ct"><button type="button" data-m="-1" aria-label="Mese prima">‹</button><b>' + MESI[m - 1] + ' ' + y + '</b><button type="button" data-m="1" aria-label="Mese dopo">›</button></div><div class="pz-cal">' + cal + '</div></div></div>'
+      + '<div><div class="pz-pa"><h3><i>' + (n0 + 2) + '</i>Ora</h3>' + ore + '</div><div class="pz-pa"><h3><i>' + (n0 + 3) + '</i>I tuoi dati</h3>' + (manca ? '' : '<div class="pz-riep"><b>' + esc(gt + ' alle ' + S.ora) + '</b><br>' + esc((tav ? 'Tavolo per ' + S.pers : S.serv || 'Appuntamento') + (S.chi ? ' · con ' + S.chi : '')) + '</div>')
+      + '<label>Nome e cognome<input name="nome" autocomplete="name" required maxlength="80" value="' + esc(S.nome || '') + '"></label><label>Cellulare<input name="tel" type="tel" autocomplete="tel" required maxlength="40" value="' + esc(S.tel || '') + '"></label><label>Note (facoltative)<textarea name="note" rows="2" maxlength="500">' + esc(S.note || '') + '</textarea></label>'
+      + '<label>Email' + (R.promemoria ? ' (per la conferma e il promemoria)' : ' (per la conferma)') + '<input name="email" type="email" autocomplete="email" maxlength="120"' + (imp || S.cod ? ' required' : '') + ' value="' + esc(S.email || '') + '"></label>'
+      + (PK.length && !tav ? '<label>Codice del pacchetto (se ne hai uno)<input name="cod" autocomplete="off" maxlength="20" value="' + esc(S.cod || '') + '"></label>' : '')
+      + (imp ? '<p class="pz-paga">' + (R.pagamento === 'acconto' ? 'Acconto di <b>' + eu(imp) + '</b> per confermare' : 'Si paga online: <b>' + eu(imp) + '</b>') + (PK.length ? '. Se hai un pacchetto, scrivi il codice: la seduta si scala dal pacchetto.' : '.') + '</p>' + metodi() : '')
+      + '<input class="pz-hp" name="sito" tabindex="-1" autocomplete="off" aria-hidden="true"><label class="pz-pr"><input type="checkbox" name="privacy"' + (S.priv ? ' checked' : '') + '><span>Ho letto l’<a href="/privacy-e-note-legali/">informativa sulla privacy</a>: i miei dati servono solo per questa prenotazione.</span></label>'
+      + '<button type="submit" class="btn pz-vai"' + (manca || S.invio || (imp && !S.pag) ? ' disabled' : '') + '>' + (S.invio ? '<span class="pz-giro" aria-hidden="true"></span>Invio…' : manca ? 'Scegli ' + manca : imp && !S.pag ? 'Pagamento online non disponibile' : imp ? (R.pagamento === 'acconto' ? 'Prenota e paga l’acconto' : 'Prenota e paga') : 'Prenota') + '</button><p class="pz-err" role="alert">' + esc(S.err) + '</p></div></div></div>' + pacchetti();
+    dyn.querySelectorAll('[data-s]').forEach(function (b) { b.onclick = function () { S.serv = b.dataset.s; S.ora = ''; disegna(); }; });
+    dyn.querySelectorAll('[data-p]').forEach(function (b) { b.onclick = function () { S.pers = +b.dataset.p; S.ora = ''; disegna(); }; });
+    dyn.querySelectorAll('[data-g]').forEach(function (b) { b.onclick = function () { S.giorno = b.dataset.g; S.ora = ''; S.err = ''; carica(S.giorno); disegna(); }; });
+    dyn.querySelectorAll('[data-o]').forEach(function (b) { b.onclick = function () { S.ora = b.dataset.o; S.err = ''; disegna(); }; });
+    dyn.querySelectorAll('[data-m]').forEach(function (b) { b.onclick = function () { var d = new Date(Date.UTC(y, m - 1 + +b.dataset.m, 1)); var k = d.toISOString().slice(0, 7); if (k < adesso.giorno.slice(0, 7)) return; S.mese = k; disegna(); }; });
+    ['nome', 'tel', 'note', 'email', 'cod'].forEach(function (k) { var e = dyn.querySelector('.pz-g [name=' + k + ']'); if (e) e.oninput = function () { var prima = !!S.cod; S[k] = e.value; if (k === 'cod' && prima !== !!S.cod) { disegna(); var f = dyn.querySelector('.pz-g [name=cod]'); if (f) { f.focus(); f.setSelectionRange(f.value.length, f.value.length); } } }; });
+    dyn.querySelectorAll('[data-chi]').forEach(function (b) { b.onclick = function () { S.chi = b.dataset.chi; S.ora = ''; disegna(); }; });
+    dyn.querySelectorAll('[data-pag]').forEach(function (b) { b.onclick = function () { S.pag = b.dataset.pag; disegna(); }; });
+    dyn.querySelectorAll('[data-compra]').forEach(function (b) { b.onclick = function () { S.compra = +b.dataset.compra; S.err2 = ''; disegna(); var f = dyn.querySelector('.pz-pk-f [name=pnome]'); if (f) f.focus(); }; });
+    var cv = dyn.querySelector('.pz-pk-vai'); if (cv) cv.onclick = compra;
+    ['pnome', 'pemail'].forEach(function (k) { var e = dyn.querySelector('[name=' + k + ']'); if (e) e.oninput = function () { S[k === 'pnome' ? 'nome' : 'email'] = e.value; }; });
+    var pp = dyn.querySelector('[name=ppriv]'); if (pp) pp.onchange = function () { S.priv = pp.checked; };
+    var pv = dyn.querySelector('.pz-g [name=privacy]'); pv.onchange = function () { S.priv = pv.checked; };
+  }
+  function metodi() { if (!(PG.carta && PG.paypal)) return ''; return '<div class="pz-serv pz-met" role="group" aria-label="Come paghi">' + [['carta', 'Carta'], ['paypal', 'PayPal']].map(function (x) { return '<button type="button" data-pag="' + x[0] + '" aria-pressed="' + (S.pag === x[0]) + '"><b>' + x[1] + '</b></button>'; }).join('') + '</div>'; }
+  function pacchetti() {
+    if (!PK.length || tav) return '';
+    var h = '<div class="pz-pa pz-pk"><h3>Pacchetti di sedute</h3>' + (S.pacOk ? '<p class="pz-riep" role="status">' + S.pacOk + '</p>' : '') + '<div class="pz-serv">' + PK.map(function (p, i) { return '<button type="button" data-compra="' + i + '" aria-pressed="' + (S.compra === i) + '"><b>' + esc(p.t) + ' · ' + eu(p.c) + '</b><small>' + p.n + (p.n === 1 ? ' seduta' : ' sedute') + (p.s ? ' di ' + esc(p.s) : '') + (p.mesi ? ' · vale ' + p.mesi + (p.mesi === 1 ? ' mese' : ' mesi') : '') + '</small></button>'; }).join('') + '</div>';
+    if (S.compra >= 0) { var p = PK[S.compra]; h += '<div class="pz-pk-f"><label>Nome e cognome<input name="pnome" autocomplete="name" maxlength="80" value="' + esc(S.nome || '') + '"></label><label>Email (ti mandiamo il codice)<input name="pemail" type="email" autocomplete="email" maxlength="120" value="' + esc(S.email || '') + '"></label>'
+      + '<label class="pz-pr"><input type="checkbox" name="ppriv"' + (S.priv ? ' checked' : '') + '><span>Ho letto l’<a href="/privacy-e-note-legali/">informativa sulla privacy</a>.</span></label>' + metodi()
+      + '<button type="button" class="btn pz-vai pz-pk-vai"' + (S.invio || !S.pag ? ' disabled' : '') + '>' + (S.invio ? '<span class="pz-giro" aria-hidden="true"></span>Invio…' : S.pag ? 'Compra e paga ' + eu(p.c) : 'Pagamento online non disponibile') + '</button><p class="pz-err" role="alert">' + esc(S.err2 || '') + '</p></div>'; }
+    return h + '</div>';
+  }
+  function compra() {
+    if (S.invio) return; var t = window.turnstile && S.ts !== null ? window.turnstile.getResponse(S.ts) : '';
+    if (!S.priv) { S.err2 = 'Serve la spunta sulla privacy.'; disegna(); return; } if (!t) { S.err2 = 'Aspetta un attimo il controllo antispam, poi riprova.'; disegna(); return; }
+    S.invio = true; S.err2 = ''; disegna();
+    fetch('/api/prenota', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ compra: S.compra, nome: S.nome || '', email: S.email || '', privacy: true, pag: S.pag, ts: t, pagina: location.pathname, lingua: LG }) }).then(function (r) { return r.json().catch(function () { return {}; }); })
+      .then(function (j) { if (j.ok && j.url) { location.href = j.url; return; } S.invio = false; S.err2 = 'Non è partita: ' + (j.errore || 'riprova tra poco') + '.'; if (window.turnstile && S.ts !== null) window.turnstile.reset(S.ts); disegna(); })
+      .catch(function () { S.invio = false; S.err2 = 'Non è partita: controlla la connessione e riprova.'; disegna(); });
+  }
+  /* ritorno da Stripe o PayPal */
+  (function () { var q = new URLSearchParams(location.search), k = q.get('k'); if (!k) return;
+    var pulisci = function () { history.replaceState(null, '', location.pathname + '#prenota'); };
+    if (q.get('pz')) fetch('/api/prenota?conferma=' + encodeURIComponent(q.get('pz')) + '&k=' + encodeURIComponent(k) + (q.get('s') ? '&s=' + encodeURIComponent(q.get('s')) : '')).then(function (r) { return r.json(); }).then(function (j) { if (j.ok) { S.fatto = j.stato; S.txt = j.txt; pulisci(); disegna(); box.scrollIntoView(); } }).catch(function () {});
+    if (q.get('pac')) fetch('/api/prenota?pacchetto=' + encodeURIComponent(q.get('pac')) + '&k=' + encodeURIComponent(k) + (q.get('s') ? '&s=' + encodeURIComponent(q.get('s')) : '')).then(function (r) { return r.json(); }).then(function (j) { if (j.ok) { S.pacOk = j.codice ? 'Pacchetto «' + esc(j.titolo) + '» pagato. Il tuo codice è <b>' + esc(j.codice) + '</b>: te l’abbiamo mandato anche per email. Scrivilo quando prenoti.' : 'Il pagamento del pacchetto non risulta ancora arrivato: se hai pagato, il codice ti arriva per email fra qualche minuto.'; S.cod = j.codice || ''; pulisci(); disegna(); box.scrollIntoView(); } }).catch(function () {}); })();
+  forma.addEventListener('submit', function (e) {
+    e.preventDefault(); if (S.invio) return;
+    var d = { giorno: S.giorno, ora: S.ora, servizio: S.serv, persone: S.pers, chi: S.chi, email: S.email || '', pacchetto: S.cod || '', pag: S.pag, lingua: LG, nome: S.nome || '', tel: S.tel || '', note: S.note || '', privacy: !!S.priv, sito: forma.querySelector('.pz-hp').value, pagina: location.pathname };
+    d.ts = window.turnstile && S.ts !== null ? window.turnstile.getResponse(S.ts) : '';
+    if (!d.privacy) { S.err = 'Serve la spunta sulla privacy.'; disegna(); return; }
+    if (!d.ts) { S.err = 'Aspetta un attimo il controllo antispam, poi riprova.'; disegna(); return; }
+    S.invio = true; S.err = ''; disegna();
+    fetch('/api/prenota', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(d) }).then(function (r) { return r.json().catch(function () { return {}; }); })
+      .then(function (j) { if (j.ok && j.url) { location.href = j.url; return; } S.invio = false; if (j.ok) { S.fatto = j.stato; if (j.chi && !S.chi) S.txt += ' · con ' + j.chi; disegna(); } else { S.err = 'Non è partita: ' + (j.errore || 'riprova tra poco') + '.'; if (j.presa) { S.ora = ''; carica(S.giorno); } disegna(); } })
+      .catch(function () { S.invio = false; S.err = 'Non è partita: controlla la connessione e riprova.'; disegna(); });
+  });
+  disegna(); ts();
+})();
