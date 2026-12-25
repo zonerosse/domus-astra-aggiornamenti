@@ -1,5 +1,5 @@
 {
- "versione": "0.1.295",
- "note": "Nuovo tasto «Funzioni»: tutte le funzioni del sito in ordine, con i servizi esterni (Spotify, Calendly, Komoot, Vimeo e altri) da aggiungere incollando il link.",
- "file": "versioni/0.1.295.json"
+ "versione": "0.1.296",
+ "note": "Il tasto «Funzioni» si chiama ora «Funzioni e servizi».",
+ "file": "versioni/0.1.296.json"
 }
