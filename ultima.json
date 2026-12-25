@@ -1,5 +1,5 @@
 {
- "versione": "0.1.297",
- "note": "Siti C.S.M.: ogni annuncio di lavoro ha la sua pagina, il titolo porta lì",
- "file": "versioni/0.1.297.json"
+ "versione": "0.1.298",
+ "note": "Funzioni e servizi: ricerca nel sito, finestra promozionale, commenti agli articoli, modulo a più passi con allegati e annunci di lavoro. Già dentro Domus Astra, niente plugin.",
+ "file": "versioni/0.1.298.json"
 }

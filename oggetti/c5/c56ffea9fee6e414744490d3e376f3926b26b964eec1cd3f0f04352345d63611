@@ -1,0 +1,20 @@
+{
+ "version": 1,
+ "include": [
+  "/api/admin/*",
+  "/api/avviso",
+  "/api/blog/foto/*",
+  "/api/commenti",
+  "/api/contatto",
+  "/api/iscrizione",
+  "/api/modifiche/*",
+  "/api/negozio/ordine",
+  "/api/negozio/paypal",
+  "/api/negozio/scorte",
+  "/api/negozio/stato",
+  "/api/prenota",
+  "/api/richiesta",
+  "/api/visita"
+ ],
+ "exclude": []
+}
