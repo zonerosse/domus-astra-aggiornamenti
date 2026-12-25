@@ -1,5 +1,5 @@
 {
- "versione": "0.1.298",
- "note": "Funzioni e servizi: ricerca nel sito, finestra promozionale, commenti agli articoli, modulo a più passi con allegati e annunci di lavoro. Già dentro Domus Astra, niente plugin.",
- "file": "versioni/0.1.298.json"
+ "versione": "0.1.299",
+ "note": "Funzioni e servizi: tutto si accende e si spegne da un posto solo, con un interruttore per riga.",
+ "file": "versioni/0.1.299.json"
 }
