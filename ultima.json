@@ -1,5 +1,5 @@
 {
- "versione": "0.1.342",
- "note": "Il confronto con WordPress è più chiaro: per ogni funzione Domus Astra in verde («Inclusa, 0 € in più») e WordPress in grigio con il prezzo del plugin in rosso; in cima i due totali.",
- "file": "versioni/0.1.342.json"
+ "versione": "0.1.343",
+ "note": "Nel tasto Google dell'editor: collegamenti interni messi da soli (anche verso le pagine che nessuno collegava), parole chiave collegate con la tabella di dove compaiono, anteprima per Facebook, WhatsApp e X con la foto da scegliere, consigli sui testi scritti da Claude.",
+ "file": "versioni/0.1.343.json"
 }
