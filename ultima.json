@@ -1,5 +1,5 @@
 {
- "versione": "0.1.335",
- "note": "Se le voci del menu non stanno su una riga, il menu diventa quello con il tasto «Menu» anche sul computer, invece di occupare mezza pagina.",
- "file": "versioni/0.1.335.json"
+ "versione": "0.1.336",
+ "note": "Nell'editor c'è il tasto «Menu»: ordine delle voci, tendine, menu su una riga, su due righe o a scomparsa, fermo in alto o che scorre via. L'arancio dell'editor è più tenue.",
+ "file": "versioni/0.1.336.json"
 }
