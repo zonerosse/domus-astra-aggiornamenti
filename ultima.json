@@ -1,5 +1,5 @@
 {
- "versione": "0.1.339",
- "note": "Impostazioni del blocco divise in riquadri; i pannelli dell'editor si chiudono; il tondino dello Staffy in basso parla davvero; in Home lo Staffy spiega l'hosting gratis per sempre su Cloudflare (paghi solo il dominio).",
- "file": "versioni/0.1.339.json"
+ "versione": "0.1.340",
+ "note": "Aprendo un riquadro della Home si vede solo quello: «Il motore» non resta più aperto sotto «Sottosopra».",
+ "file": "versioni/0.1.340.json"
 }
