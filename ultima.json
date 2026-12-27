@@ -1,5 +1,5 @@
 {
- "versione": "0.1.345",
- "note": "Il tasto Google guarda tutto il sito come Sottosopra: sistema da solo titoli, descrizioni e bottoni, foto da descrivere, velocità e accessibilità di Google",
- "file": "versioni/0.1.345.json"
+ "versione": "0.1.346",
+ "note": "Sottosopra fa 55 controlli: link rotti, pagine nascoste, icona, foto grande su X, contenuti non protetti, testo senza JavaScript; il programma li sistema da solo",
+ "file": "versioni/0.1.346.json"
 }
