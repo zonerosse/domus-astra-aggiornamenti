@@ -1,5 +1,5 @@
 {
- "versione": "0.1.328",
- "note": "«Porta il tuo sito» legge i siti come si vedono e li rifà simili",
- "file": "versioni/0.1.328.json"
+ "versione": "0.1.329",
+ "note": "Se il programma si blocca e lo chiudi, si chiude davvero e si riapre funzionante; in Gestione attività si chiama Domus Astra; «Porta il tuo sito» non si inchioda più su una foto che non risponde.",
+ "file": "versioni/0.1.329.json"
 }
