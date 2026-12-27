@@ -1,5 +1,5 @@
 {
- "versione": "0.1.343",
- "note": "Nel tasto Google dell'editor: collegamenti interni messi da soli (anche verso le pagine che nessuno collegava), parole chiave collegate con la tabella di dove compaiono, anteprima per Facebook, WhatsApp e X con la foto da scegliere, consigli sui testi scritti da Claude.",
- "file": "versioni/0.1.343.json"
+ "versione": "0.1.344",
+ "note": "Il tasto Google dell'editor diventa una pagina intera: lo Staffy dice cosa sistema da solo e dove servi tu",
+ "file": "versioni/0.1.344.json"
 }
