@@ -1,5 +1,5 @@
 {
- "versione": "0.1.341",
- "note": "Nel confronto con WordPress c'è quanto costa ogni plugin, Sottosopra è gratis; tabella leggibile da telefono, in quattro lingue. Nuove battute dello Staffy in Sottosopra.",
- "file": "versioni/0.1.341.json"
+ "versione": "0.1.342",
+ "note": "Il confronto con WordPress è più chiaro: per ogni funzione Domus Astra in verde («Inclusa, 0 € in più») e WordPress in grigio con il prezzo del plugin in rosso; in cima i due totali.",
+ "file": "versioni/0.1.342.json"
 }
