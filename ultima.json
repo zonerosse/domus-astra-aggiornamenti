@@ -1,5 +1,5 @@
 {
- "versione": "0.1.336",
- "note": "Nell'editor c'è il tasto «Menu»: ordine delle voci, tendine, menu su una riga, su due righe o a scomparsa, fermo in alto o che scorre via. L'arancio dell'editor è più tenue.",
- "file": "versioni/0.1.336.json"
+ "versione": "0.1.337",
+ "note": "Ritocco: le figure del menu restano dentro le loro schede.",
+ "file": "versioni/0.1.337.json"
 }
