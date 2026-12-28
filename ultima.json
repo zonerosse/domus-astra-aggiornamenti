@@ -1,5 +1,5 @@
 {
- "versione": "0.1.354",
- "note": "Statistiche delle visite: spiegato cosa serve per contarle",
- "file": "versioni/0.1.354.json"
+ "versione": "0.1.355",
+ "note": "Aggiornamenti molto più leggeri: si scarica solo quello che cambia",
+ "file": "versioni/0.1.355.json"
 }
