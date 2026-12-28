@@ -1,5 +1,5 @@
 {
- "versione": "0.1.372",
- "note": "Nuovi siti di partenza Frantoio e Dog sitter; il blocco Il viaggio si modifica facilmente; raccolta dei siti premiati ripulita",
- "file": "versioni/0.1.372.json"
+ "versione": "0.1.373",
+ "note": "Le pagine non saltano più mentre arrivano i caratteri (stabilità del disegno)",
+ "file": "versioni/0.1.373.json"
 }
