@@ -1,5 +1,5 @@
 {
- "versione": "0.1.357",
- "note": "Nella Home un riquadro nuovo: «Idee dai siti premiati», 121 siti premiati su Awwwards divisi per mestiere, con le foto.",
- "file": "versioni/0.1.357.json"
+ "versione": "0.1.358",
+ "note": "Se durante l'aggiornamento internet si ferma, il programma riprova da solo invece di restare fermo.",
+ "file": "versioni/0.1.358.json"
 }
