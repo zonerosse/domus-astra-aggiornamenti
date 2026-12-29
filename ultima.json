@@ -1,5 +1,5 @@
 {
- "versione": "0.1.415",
- "note": "Metti online sul sito vero più veloce: si parte appena le pagine sono arrivate",
- "file": "versioni/0.1.415.json"
+ "versione": "0.1.416",
+ "note": "Niente adattamento dinamico forzato nei blocchi del portfolio; dopo Metti online si rimisura da solo un voto sotto 100",
+ "file": "versioni/0.1.416.json"
 }
