@@ -1,5 +1,5 @@
 {
- "versione": "0.1.406",
- "note": "Nel browser le funzioni con Claude (testi, foto, consigli, chat) tornano a rispondere.",
- "file": "versioni/0.1.406.json"
+ "versione": "0.1.407",
+ "note": "Nel browser «Rimetti online» funziona e le foto dei siti portati dal PC si vedono (rifai «Porta i miei siti online»).",
+ "file": "versioni/0.1.407.json"
 }
