@@ -1,5 +1,5 @@
 {
- "versione": "0.1.401",
- "note": "Sottosopra legge tutte le pagine anche dei siti nascosti a Google. PageSpeed: tolto l'adattamento dinamico forzato",
- "file": "versioni/0.1.401.json"
+ "versione": "0.1.402",
+ "note": "Schede dei lavori più piccole, quattro per riga. Blocchi nuovi per le pagine interne dello stile portfolio: testo lungo, prezzi, «Fatti il tuo», modulo, articoli.",
+ "file": "versioni/0.1.402.json"
 }
