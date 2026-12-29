@@ -1,5 +1,5 @@
 {
- "versione": "0.1.408",
- "note": "Quando metti online un sito di prova scegli tu: Prova o Sito vero. I profili di un marchio vanno al marchio, non a chi firma la proposta.",
- "file": "versioni/0.1.408.json"
+ "versione": "0.1.409",
+ "note": "Aprendo un sito, la copia sul PC non viene più coperta da una copia online più vecchia. Metti online fa un giro solo.",
+ "file": "versioni/0.1.409.json"
 }
