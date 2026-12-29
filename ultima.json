@@ -1,5 +1,5 @@
 {
- "versione": "0.1.399",
- "note": "«Metti online» sistema da solo anche i siti sull'indirizzo di prova, come tutti gli altri",
- "file": "versioni/0.1.399.json"
+ "versione": "0.1.400",
+ "note": "La finestra di Sottosopra si apre subito: prima rileggeva tutto il sito, foto comprese, centinaia di volte",
+ "file": "versioni/0.1.400.json"
 }
