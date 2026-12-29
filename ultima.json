@@ -1,5 +1,5 @@
 {
- "versione": "0.1.400",
- "note": "La finestra di Sottosopra si apre subito: prima rileggeva tutto il sito, foto comprese, centinaia di volte",
- "file": "versioni/0.1.400.json"
+ "versione": "0.1.401",
+ "note": "Sottosopra legge tutte le pagine anche dei siti nascosti a Google. PageSpeed: tolto l'adattamento dinamico forzato",
+ "file": "versioni/0.1.401.json"
 }
