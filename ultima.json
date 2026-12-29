@@ -1,5 +1,5 @@
 {
- "versione": "0.1.418",
- "note": "Dopo «Metti online» il controllo parte solo quando tocchi Controlla",
- "file": "versioni/0.1.418.json"
+ "versione": "0.1.419",
+ "note": "«Metti online» senza modifiche finisce in pochi secondi anche sui siti con il pacco",
+ "file": "versioni/0.1.419.json"
 }
