@@ -1,5 +1,5 @@
 {
- "versione": "0.1.402",
- "note": "Schede dei lavori più piccole, quattro per riga. Blocchi nuovi per le pagine interne dello stile portfolio: testo lungo, prezzi, «Fatti il tuo», modulo, articoli.",
- "file": "versioni/0.1.402.json"
+ "versione": "0.1.403",
+ "note": "Dopo «Metti online» il programma controlla, sistema e ricontrolla da solo. Nuovo nella pagina Google: «Chi trova il sito» (pubblico o nascosto a Google e alle IA).",
+ "file": "versioni/0.1.403.json"
 }
