@@ -1,5 +1,5 @@
 {
- "versione": "0.1.385",
- "note": "Pannello Blocchi in ordine: prima i blocchi del tuo modello, poi i classici dall'alto in basso come la pagina, gli altri blocchi speciali in una tendina",
- "file": "versioni/0.1.385.json"
+ "versione": "0.1.386",
+ "note": "Blocchi nuovi per il portfolio di chi fa programmi: nove blocchi con la pagina di ogni lavoro, menu e piè di pagina",
+ "file": "versioni/0.1.386.json"
 }
