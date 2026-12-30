@@ -1,0 +1,73 @@
+/* IL MONTAGGIO DI puntowebferrara.com, in un punto solo (30/12/2026, Paolo: «devi fare qualcosa di risolutivo cambiando qualcosa alla radice»).
+   Le pagine fatte con Domus Astra vanno sopra quelle generate da Astro; restano di Astro strumenti /sottosopra/*, app, API, robots.txt, rimandi e dati strutturati.
+   Niente disco e niente rete: file in una Map «percorso → testo o byte». Lo usano:
+   - Domus Astra sul PC di Paolo (app/nucleo-pwf.cjs, COPIA UGUALE): monta il sito e lo manda già pronto a Cloudflare, senza farlo ricostruire;
+   - nuovo/monta.mjs, solo quando cambia questo repository (git push).
+   Se si cambia questo file va ricopiato in domus-astra/app/nucleo-pwf.cjs: finché le due copie sono diverse il programma se ne accorge e usa la strada vecchia. */
+const O = "https://puntowebferrara.com";
+const NOSTRI = /^(robots\.txt|sitemap\.xml|_headers|_redirects|llms(-full)?\.txt|[0-9a-f]{32}\.txt|admin\/.*)$/;
+const LD = /<script type="application\/ld\+json">[\s\S]*?<\/script>/g;
+const pulita = (s) => s.replace(/<[^>]+>/g, " ").replace(/&#x27;|&#39;|&rsquo;|’/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/&nbsp;|\u00a0/g, " ").replace(/\s+/g, " ").toLowerCase();
+/* domande tolte dalla pagina: via anche dai dati strutturati */
+const soloVere = (ld, html) => { const t = pulita(html.replace(/<(script|style)[\s\S]*?<\/\1>/g, " ")); return ld.map((b) => { const m = b.match(/^(<script[^>]*>)([\s\S]*?)<\/script>$/); let d; try { d = JSON.parse(m[2]); } catch { return b; }
+  if (!Array.isArray(d["@graph"])) return b; let c = false;
+  d["@graph"] = d["@graph"].filter((n) => { if (n["@type"] !== "FAQPage") return true; const q = (n.mainEntity || []).filter((x) => t.includes(pulita(x.name || "\0"))); if (q.length !== (n.mainEntity || []).length) c = true; n.mainEntity = q; return q.length; });
+  return c ? m[1] + JSON.stringify(d).replace(/</g, "\\u003c") + "</script>" : b; }); };
+/* gli strumenti stanno sullo stesso sito: niente nuova scheda */
+const dentro = (t) => t.replace(/<a href="https:\/\/puntowebferrara\.com(\/[^"]*)" target="_blank" rel="noopener">([\s\S]*?)<\/a>/g, (_, u, x) => `<a href="${u}">${x.replace(/<span class="vh"> \(si apre in una nuova scheda\)<\/span>/g, "")}</a>`);
+
+/* ---- menu e piè di pagina nuovi anche sugli strumenti /sottosopra/* (anteprima 374): presi dalla pagina «servizi», stili chiusi in .pwfm ---- */
+const regole = (css) => { const r = []; let i = 0; while (i < css.length) { const a = css.indexOf("{", i); if (a < 0) break; let n = 1, j = a + 1; while (n && j < css.length) { if (css[j] === "{") n++; else if (css[j] === "}") n--; j++; } r.push([css.slice(i, a).trim(), css.slice(a + 1, j - 1)]); i = j; } return r; };
+const virgole = (s) => { const r = []; let n = 0, k = 0; for (let i = 0; i < s.length; i++) { if (s[i] === "(") n++; else if (s[i] === ")") n--; else if (s[i] === "," && !n) { r.push(s.slice(k, i)); k = i + 1; } } r.push(s.slice(k)); return r; };
+const SERVE = /\.(sito|menu|mn-|pd-|piede|vh|tw-bt|tw-fr|tono|cp|box)/;
+const chiudi = (css) => regole(css).map(([s, c]) => { if (/^@font-face|^@keyframes|^@property/.test(s)) return s + "{" + c + "}"; if (s.startsWith("@")) { const d = chiudi(c); return d ? s + "{" + d + "}" : ""; }
+  const t = virgole(s).map((x) => x.trim()).filter((x) => SERVE.test(x) && !/\.(hv|prm|tw-(sez|gri|tit|pv|mo|lu|ri2|do|ap|art))/.test(x)).map((x) => /^html/.test(x) ? x : /^\.sito/.test(x) ? x.replace(/^\.sito/, ".sito:where(.pwfm)") : ":where(.pwfm) " + x);
+  return t.length ? t.join(",") + "{" + c + "}" : ""; }).join("");
+function cornice(D, testo) {
+  const p = dentro(testo(D.get(D.has("servizi/index.html") ? "servizi/index.html" : "index.html")));
+  const css = chiudi((p.match(/<style[^>]*>([\s\S]*?)<\/style>/) || [])[1] || "");
+  const inv = p.match(/<div class="(sito[^"]*)" style="([^"]*)">/), testa = p.match(/<header class="menu[\s\S]*?<\/header>/)[0], piede = p.match(/<footer class="piede[\s\S]*?<\/footer><section class="pd-norme[\s\S]*?<\/section>/)[0], js = p.match(/<script src="\/js\/two26[^>]*><\/script>/)[0];
+  const w = (x, k) => `<div class="pwfm ${k} ${inv[1]}" style="${inv[2]}">${x}</div>`; let n = 0;
+  for (const [f, b] of D) { if (!/^sottosopra\/(.*\/)?index\.html$/.test(f) || /editor\/prova/.test(f)) continue; let t = testo(b); if (!t.includes('<header class="site-header')) continue;
+    t = t.replace(/<header class="site-header[\s\S]*?<\/header>/, () => w(testa, "pwfm-t")).replace(/<footer class="site-footer[\s\S]*?<\/footer>/, () => w(piede.replaceAll("#contenuto", "#main-content"), "pwfm-p"));
+    t = t.replace("</head>", () => `<style>${css}.pwfm{background:none!important}.pwfm-t{position:absolute;top:0;left:0;right:0;z-index:60}.pwfm footer.piede{font-size:16.5px;letter-spacing:.01em;line-height:1.7}.pwfm-t .menu.mn-two26 .mn-tw-n>a{background:#edf1f5!important}.pwfm-t .menu.mn-two26 .mn-tw-m{background:#edf1f5!important}.pwfm-p .pd-norme.pd-norme{background:#ff5400!important;color:#0b0b0b!important;border:0}.pwfm-p .pd-norme.pd-norme :is(span,a){color:#0b0b0b!important}@media print{.pwfm{display:none}}</style>\n</head>`).replace("</body>", () => js + "\n</body>"); D.set(f, t); n++; }
+  return `cornice nuova su ${n} strumenti, ${css.length} caratteri di stile`;
+}
+
+/* A: file di Astro (testo per .html e per i file di servizio, altro come si vuole: passa e basta) · S: pagine di Domus Astra «percorso → Buffer» ·
+   s0: pagine della copia di partenza · cart0: cartelle della copia di partenza · extra: vero se le pagine arrivano dal programma */
+function monta(A, S0, { s0 = [], cart0 = [], dalProgramma = true, conCornice = true } = {}) {
+  const D = new Map(A), S = new Map(), extra = {}, dice = []; const testo = (b) => typeof b === "string" ? b : Buffer.from(b).toString("utf8");
+  for (const [p, b] of S0) { if (/(^|\/)\.\.(\/|$)|^\/|\\|:/.test(p)) throw new Error("nome non valido: " + p); if (dalProgramma && NOSTRI.test(p)) extra[p] = testo(b); else S.set(p, b); }
+  if (!S.has("index.html")) throw new Error("manca la pagina iniziale");
+  if (dalProgramma) { /* mai sopra gli strumenti, le app e le API: le cartelle che ha solo Astro non si toccano */
+    const sue = new Set([...[...A.keys()].filter((p) => p.includes("/")).map((p) => p.split("/")[0]).filter((x) => !cart0.includes(x)), "sottosopra", "api", "admin"]);
+    for (const p of [...S.keys()]) if (p.includes("/") && sue.has(p.split("/")[0])) S.delete(p); }
+  let ld = 0;
+  for (const [p, b] of S) { if (!p.endsWith(".html")) { D.set(p, b); continue; }
+    let t = dentro(testo(b)); if (A.has(p)) { const v0 = testo(A.get(p)).match(LD) || []; const v = (dalProgramma ? soloVere(v0, t) : v0).join("\n"); if (v) { t = t.replace(LD, "").replace("</head>", () => v + "\n</head>"); ld++; } } D.set(p, t); }
+  if (dalProgramma) {
+    /* pagine tolte in Domus Astra e pagine nuove: sitemap, rimandi e llms.txt */
+    const ora = new Set([...S.keys()].filter((p) => /(^|\/)index\.html$/.test(p)).map((p) => "/" + p.replace(/index\.html$/, ""))), prima = new Set(s0), via = [...prima].filter((x) => !ora.has(x));
+    for (const x of via) D.delete(x.slice(1) + "index.html");
+    let sm = testo(D.get("sitemap.xml")); for (const b of sm.match(/<url>[\s\S]*?<\/url>/g) || []) if (via.includes((b.match(/<loc>([^<]*)/) || [])[1]?.replace(O, ""))) sm = sm.replace(b, "");
+    let agg = 0; for (const b of (extra["sitemap.xml"] || "").match(/<url>[\s\S]*?<\/url>/g) || []) { const u = (b.match(/<loc>([^<]*)/) || [])[1], q = (b.match(/<lastmod>([^<]*)/) || [])[1]; if (!u?.startsWith(O + "/")) continue;
+      const c = (sm.match(/<url>[\s\S]*?<\/url>/g) || []).find((x) => x.includes(`<loc>${u}</loc>`));
+      if (!c) { const x = u.replace(O, ""); if (!ora.has(x) || prima.has(x)) continue; sm = sm.replace("</urlset>", () => "  " + b + "\n</urlset>"); agg++; }
+      else if (q) sm = sm.replace(c, () => c.replace(/<lastmod>([^<]*)</, (m, v) => v.slice(0, 10) < q.slice(0, 10) ? `<lastmod>${q}<` : m)); }
+    D.set("sitemap.xml", sm);
+    const rd = testo(D.get("_redirects")); const giaR = new Set(rd.split("\n").map((l) => l.trim().split(/\s+/)[0]));
+    const rr = (extra["_redirects"] || "").split("\n").filter((l) => /^\/\S*\s+\S+/.test(l.trim()) && !/^\/(favicon\.ico|admin|api|sottosopra)/.test(l.trim()) && !giaR.has(l.trim().split(/\s+/)[0]));
+    const con = new Set(rr.map((l) => l.trim().split(/\s+/)[0].replace(/\/?$/, "/"))); for (const x of via) if (!con.has(x) && !giaR.has(x)) rr.push(`${x} / 301`);
+    if (rr.length) D.set("_redirects", rd.replace(/\n*$/, "\n") + "\n# Da Domus Astra\n" + rr.join("\n") + "\n");
+    let ll = testo(D.get("llms.txt")).split("\n").filter((l) => !via.some((x) => l.includes(`](${O}${x})`))).join("\n");
+    const righe = (extra["llms.txt"] || "").split("\n").filter((l) => { const m = l.match(/^- \[[^\]]*\]\((https:[^)]*)\)/); return m && ora.has(m[1].replace(O, "")) && !prima.has(m[1].replace(O, "")) && !ll.includes(m[1] + ")"); });
+    if (righe.length) ll = ll.replace(/\n*$/, "\n") + "\n## Altre pagine\n\n" + righe.join("\n") + "\n"; D.set("llms.txt", ll);
+    dice.push(`tolte ${via.length} pagine, aggiunte alla sitemap ${agg}, rimandi ${rr.length}, llms ${righe.length}`);
+  }
+  if (conCornice) dice.push(cornice(D, testo));
+  D.set("_headers", testo(D.get("_headers")) + "\n# Pagine nuove (Domus Astra): nomi con l'impronta del contenuto\n/foto/*\n  Cache-Control: public, max-age=31536000, immutable\n\n/caratteri/*\n  Cache-Control: public, max-age=31536000, immutable\n\n/js/*\n  Cache-Control: public, max-age=31536000, immutable\n");
+  dice.push(`pagine nuove: ${S.size} file, dati strutturati tenuti in ${ld} pagine`);
+  return { file: D, dice };
+}
+module.exports = { monta, NOSTRI };
