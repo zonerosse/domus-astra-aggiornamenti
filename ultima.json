@@ -1,5 +1,5 @@
 {
- "versione": "0.1.444",
- "note": "Un sito non toccato non si ripubblica piu",
- "file": "versioni/0.1.444.json"
+ "versione": "0.1.445",
+ "note": "Nell'editor: accanto a ogni testo il tasto «Claude» (migliora, più corto, più lungo, tono, correggi, traduci) e «Aggiungi una sezione» passando con il mouse fra due blocchi",
+ "file": "versioni/0.1.445.json"
 }
