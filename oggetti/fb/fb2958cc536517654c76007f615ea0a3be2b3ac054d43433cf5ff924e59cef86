@@ -1,7 +1,7 @@
 {
   "name": "domus-astra",
   "productName": "Domus Astra",
-  "version": "0.1.422",
+  "version": "0.1.423",
   "description": "Domus Astra: crea il sito della tua attività partendo da uno già pronto e mettilo online gratis.",
   "author": "Punto Web Ferrara",
   "main": "main.js",

@@ -145,10 +145,10 @@ html.tr-attesa body{visibility:hidden}
 .imp-lg button{display:inline-flex;align-items:center;justify-content:center;gap:9px}
 </style>
 <style>.m .mst{display:inline-flex;margin-top:8px;border:1px solid #cfcfd6;border-radius:8px;overflow:hidden}.m .mst span{display:block;padding:4px 9px;font-size:12px;font-weight:600;color:#3f3f45;background:#fff;cursor:pointer;min-height:24px;line-height:16px}.m .mst span+span{border-left:1px solid #cfcfd6}.m .mst span.on{background:#1d1d1f;color:#fff}.m .mst span:focus-visible{outline:3px solid #60a5fa;outline-offset:-3px}#mod.vm-mini .mb{flex-wrap:wrap}#mod.vm-mini .mst{display:flex;order:3;width:100%;margin:5px 0 0}#mod.vm-mini .mst span{flex:1;text-align:center;padding:3px 4px;font-size:11.5px}#mod.vm-lista .mst{margin:0;flex:none}</style>
-  <script type="module" crossorigin src="./assets/programma-DOy1e8Hi.js"></script>
-  <link rel="modulepreload" crossorigin href="./assets/librerie-agsDQVdG.js">
+  <script type="module" crossorigin src="./assets/programma-BEausQee.js"></script>
+  <link rel="modulepreload" crossorigin href="./assets/librerie-DMfIdtap.js">
   <link rel="stylesheet" crossorigin href="./assets/librerie-Hvu742u3.css">
-  <link rel="stylesheet" crossorigin href="./assets/programma-ApPP9Vla.css">
+  <link rel="stylesheet" crossorigin href="./assets/programma-Dbe29HNC.css">
 </head><body>
 <header class="bar">
  <button class="logo" onclick="vai('siti')"><span class="mark" data-segno="30"></span><b>Domus Astra</b></button>
