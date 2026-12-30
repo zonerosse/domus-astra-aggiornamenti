@@ -1,5 +1,5 @@
 {
- "versione": "0.1.446",
- "note": "Editor: all'apertura di un sito scegli «Semplice e assistito» o «Completo»; si cambia dal tasto in alto. Nel Semplice: «Da fare», le sezioni della pagina in ordine e solo testi, foto e bottoni",
- "file": "versioni/0.1.446.json"
+ "versione": "0.1.447",
+ "note": "Stile del sito: sei colori, ognuno con il suo compito (testo, testo secondario, bottoni, fasce scure, fondo, fondo delle sezioni alterne); i testi restano leggibili da soli",
+ "file": "versioni/0.1.447.json"
 }
