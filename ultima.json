@@ -1,5 +1,5 @@
 {
- "versione": "0.1.447",
- "note": "Stile del sito: sei colori, ognuno con il suo compito (testo, testo secondario, bottoni, fasce scure, fondo, fondo delle sezioni alterne); i testi restano leggibili da soli",
- "file": "versioni/0.1.447.json"
+ "versione": "0.1.448",
+ "note": "Stile: il fondo delle sezioni alterne colora anche i riquadri chiari dentro i blocchi (schede, riepiloghi, barre)",
+ "file": "versioni/0.1.448.json"
 }
