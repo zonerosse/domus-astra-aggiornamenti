@@ -1,5 +1,5 @@
 {
- "versione": "0.1.436",
- "note": "Dopo «Metti online» la scheda del sito resta «Online»: le traduzioni salvate dopo non la rimettono «Da pubblicare»",
- "file": "versioni/0.1.436.json"
+ "versione": "0.1.437",
+ "note": "Dal telefono la Home ha il suo titolo principale; con il controllo AAA il contrasto si alza da solo anche per AAA",
+ "file": "versioni/0.1.437.json"
 }
